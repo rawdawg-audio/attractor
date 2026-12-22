@@ -106,8 +106,7 @@ Typing values: names for Attractor and Mode (`Rossler` works as well as `Rössle
   **latency of 16 samples**, reported to the host, which compensates for it. It does not depend on the patch.
 - When nothing sounds the output is exactly silent, at the latest 33 samples after the last sound.
 - Processing cost depends on the model (Thomas is the heaviest), on how many voices sound, and on how fast the flow
-  runs. Measured numbers will be in [docs/verification/bench.md](verification/bench.md) once the benchmark has been
-  run; none are claimed here.
+  runs. What was measured, on which machine, is in [docs/verification/bench.md](verification/bench.md).
 
 ## The editor
 
@@ -203,19 +202,26 @@ Attractor is an ordinary instrument with a stereo output and no audio input. Eff
 instrument: for example, put [Event Horizon](https://github.com/rawdawg-audio/event-horizon) on the same track as an
 insert, or on a bus and send to it. Neither plugin needs the other.
 
-## Installing (planned)
+## Installing
 
-Packages do not exist yet. They will be `attractor-<version>-linux-x86_64` and `attractor-<version>-windows-x86_64`,
-each with `Attractor.clap`, the `Attractor.vst3` bundle, the licence, the third-party notices, `INSTALL.txt` and
-checksums, installed without administrator rights:
+There is no release yet. A package can be built from the source with `cargo xtask package` (it lands in
+`dist/attractor-<version>-linux-x86_64`, or `…-windows-x86_64` when cross-built) and holds `Attractor.clap`, the
+`Attractor.vst3` bundle, the licence, the third-party notices, `INSTALL.txt` and `SHA256SUMS`. Nothing needs
+administrator rights:
 
 | | CLAP | VST3 |
 |---|---|---|
 | Ubuntu | `~/.clap/` | `~/.vst3/` |
 | Windows | `%LOCALAPPDATA%\Programs\Common\CLAP\` | `%LOCALAPPDATA%\Programs\Common\VST3\` |
 
-Then rescan plugins in the host and add Attractor **as an instrument**. Packages will be unsigned until the owner
-decides on signing.
+Copy the two items there, or let the tool do it; it checks the package first and refuses to overwrite an installed
+copy unless told to:
+
+```bash
+cargo xtask install --from dist/attractor-0.1.0-linux-x86_64
+```
+
+Then rescan plugins in the host and add Attractor **as an instrument**. The files are not code-signed.
 
 ## Limits worth knowing
 
