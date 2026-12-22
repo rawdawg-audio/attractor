@@ -231,6 +231,17 @@ fn the_sustain_pedal_holds_its_own_channel_only() {
     rig.run(2000);
     assert_eq!(rig.voices(), 0);
     assert_eq!(rig.ended_keys().len(), 3);
+    // Two pedals, one deferred key-up on each channel: lifting one pedal lets go of its own channel only.
+    let mut rig = Rig::new(&quick());
+    rig.play(
+        &[EventKind::Sustain { channel: 0, down: true }, EventKind::Sustain { channel: 1, down: true }, midi_on(0, 60), midi_on(1, 67)],
+        300,
+    );
+    rig.play(&[midi_off(0, 60), midi_off(1, 67)], 100);
+    assert_eq!(rig.held_keys(), vec![60, 67]);
+    rig.play(&[EventKind::Sustain { channel: 0, down: false }], 100);
+    assert_eq!(rig.held_keys(), vec![67], "channel 1's pedal still holds its note");
+    assert!(rig.e.bank().sustain_down(1));
     // A note pressed again while the pedal holds its earlier press: two voices, both held.
     let mut rig = Rig::new(&quick());
     rig.play(&[EventKind::Sustain { channel: 0, down: true }, midi_on(0, 60)], 100)
@@ -299,6 +310,17 @@ fn native_note_ids_wildcards_and_chokes() {
     assert_eq!((rig.voices(), rig.e.bank().held_notes()), (0, 0));
     assert_eq!(rig.peak_of_last(6), 0.0, "33 frames after a choke the decimator has drained to exact zero");
     assert_eq!(rig.ends.len(), 3);
+    // Idle means drained: right after a choke nothing sounds, but the decimator still holds history.
+    let mut rig = Rig::new(&quick());
+    rig.play(&[native_on(0, 60, 1)], 2000);
+    let mut b = EventBuffer::new();
+    b.push(0, EventKind::note_choke(-1, -1, -1).unwrap());
+    let (mut l, mut r) = ([0.0f32; 8], [0.0f32; 8]);
+    let status = rig.e.process(&b, &mut l, &mut r);
+    assert!(!status.idle && !status.silent, "eight frames after a choke the decimator is still draining");
+    b.clear();
+    let (mut l, mut r) = ([0.0f32; 40], [0.0f32; 40]);
+    assert!(rig.e.process(&b, &mut l, &mut r).idle, "idle once the 33 frames have passed");
     // A choke reaches the residual of a stolen note too.
     let mut rig = Rig::new(&quick());
     let fill: Vec<EventKind> = (0..8).map(|k| native_on(0, 40 + k, 100 + k as i32)).collect();
@@ -367,6 +389,9 @@ fn channel_mode_messages_do_what_they_say() {
     rig.play(&[EventKind::ResetControllers { channel: 0 }], 2000);
     assert_eq!(rig.held_keys(), vec![62, 64, 72]);
     assert!((rig.e.take_meter().hz - 523.251).abs() < 0.01, "the newest voice (C5 on channel 1) reads its own, unbent frequency");
+    // A key pressed on the reset channel afterwards plays unbent.
+    rig.play(&[midi_on(0, 69)], 100);
+    assert!((rig.e.take_meter().hz - 440.0).abs() < 0.01, "CC121 centred channel 0's bend");
     // The decoded MIDI bytes are these events.
     assert_eq!(decode_midi1([0xB0, 123, 0]), Some(EventKind::AllNotesOff { channel: 0 }));
     assert_eq!(decode_midi1([0xB0, 120, 0]), Some(EventKind::AllSoundOff { channel: 0 }));

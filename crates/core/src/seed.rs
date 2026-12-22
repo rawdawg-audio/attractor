@@ -62,6 +62,24 @@ fn step(model: Model, s: &State, h: f64) -> Result<State, Fault> {
     }
 }
 
+/// The largest extent of a table along any one coordinate.
+fn spread(table: &[State; WARM_STATES]) -> f64 {
+    (0..3)
+        .map(|k| {
+            let (lo, hi) = table.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[k]), hi.max(p[k])));
+            hi - lo
+        })
+        .fold(0.0f64, f64::max)
+}
+
+/// Refuses a table whose states are (nearly) one point.
+fn verify_spread(model: Model, table: &[State; WARM_STATES]) -> Result<(), WarmError> {
+    if !(spread(table) >= WARM_MIN_SPREAD) {
+        return Err(WarmError::Degenerate(model));
+    }
+    Ok(())
+}
+
 impl WarmTables {
     /// Generates and verifies the tables. Not for the audio thread (about
     /// 135,000 RK4 steps).
@@ -81,15 +99,7 @@ impl WarmTables {
                 }
                 *slot = s;
             }
-            let spread = (0..3)
-                .map(|k| {
-                    let (lo, hi) = table.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[k]), hi.max(p[k])));
-                    hi - lo
-                })
-                .fold(0.0f64, f64::max);
-            if !(spread >= WARM_MIN_SPREAD) {
-                return Err(WarmError::Degenerate(model));
-            }
+            verify_spread(model, table)?;
         }
         Ok(WarmTables { states })
     }
@@ -170,6 +180,29 @@ mod tests {
         assert!(differs((0..4096u64).map(|n| warm_index(2026, 0, 61, n)).collect()) > 3800, "key");
         assert!(differs((0..4096u64).map(|n| warm_index(2026, 0, 60, n + 1)).collect()) > 3800, "serial");
         assert_eq!(warm_index(7, 3, 9, 5), warm_index(7, 3, 9, 5 + (1 << 32)), "only the low 32 bits of the serial are used");
+    }
+
+    #[test]
+    fn a_collapsed_table_is_recognised() {
+        assert_eq!(spread(&[[1.5, -2.0, 0.25]; WARM_STATES]), 0.0, "64 equal states have no extent");
+        let mut table = [[1.5, -2.0, 0.25]; WARM_STATES];
+        table[7][2] += 0.5 * WARM_MIN_SPREAD;
+        assert_eq!(
+            verify_spread(Model::Lorenz, &table),
+            Err(WarmError::Degenerate(Model::Lorenz)),
+            "below the threshold the table is refused"
+        );
+        assert_eq!(verify_spread(Model::Thomas, &[[f64::NAN; 3]; WARM_STATES]), Err(WarmError::Degenerate(Model::Thomas)));
+        table[9][1] -= 3.0;
+        assert_eq!(spread(&table), 3.0);
+        let real = WarmTables::generate().unwrap();
+        for m in Model::ALL {
+            assert!(
+                spread(real.table(m)) > 1.0 && verify_spread(m, real.table(m)).is_ok(),
+                "{m:?}: the real tables are spread over the attractor"
+            );
+        }
+        assert!(WarmError::Degenerate(Model::Thomas).to_string().contains("collapsed"));
     }
 
     #[test]

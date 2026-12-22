@@ -81,6 +81,25 @@ fn semitones_octaves_and_bend_endpoints_track() {
     t.at(0, EventKind::NoteOn { origin: at_core::midi::Origin::Midi, channel: 3, key: 69, note_id: -1, velocity: 1.0 });
     t.at(10, EventKind::PitchBend { channel: 0, value: 1.0 });
     assert!(measure(&mut t, 440.0).abs() < 0.05);
+    // The bend glides (5 ms time constant, in semitones): half a time constant after the event the
+    // frequency is strictly between the two, about 39 % of the way.
+    let mut e = engine(fs, &carrier());
+    let mut t = held(69, 1.0);
+    t.at(4800, EventKind::PitchBend { channel: 0, value: 1.0 });
+    let (_, log) = render_into(&mut e, &mut t, 4800 + 120, &[4920]);
+    let (from, to): (f64, f64) = (440.0, hz(71.0));
+    let reached = (log.last.hz as f64).log2() - from.log2();
+    let share = reached / (to.log2() - from.log2());
+    assert!((share - (1.0 - (-0.5f64).exp())).abs() < 0.02, "2.5 ms after the bend the pitch is {share:.3} of the way");
+    // Output glides too (20 ms, in linear amplitude): 10 ms after a step from −6 dB to 0 dB the level
+    // is about 39 % of the way from 1× to 2×, not there yet.
+    let mut t = held(69, 1.0);
+    t.param(24_000, P::OutputDb, 0.0);
+    let a = render(fs, &carrier(), &mut t, 48_000).0;
+    let peak = |from: usize, to: usize| a.l[from..to].iter().fold(0.0f32, |m, x| m.max(x.abs()));
+    let ratio = peak(24_000 + 480 - 55, 24_000 + 480 + 55) / peak(23_000, 24_000);
+    assert!((1.2..1.6).contains(&ratio), "10 ms into the Output glide the level is {ratio}× (2× at the end)");
+    assert!((peak(40_000, 48_000) / peak(23_000, 24_000) - 1.9953).abs() < 0.01);
     // The bend glides (5 ms in semitones) rather than jumping: no click-sized step at the event.
     let mut t = held(69, 1.0);
     t.at(24_000, EventKind::PitchBend { channel: 0, value: 1.0 });

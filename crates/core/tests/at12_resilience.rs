@@ -33,7 +33,13 @@ fn random_event(rng: &mut Rng) -> EventKind {
     let key = rng.below(128) as u8;
     let origin = if rng.below(2) == 0 { Origin::Midi } else { Origin::Native };
     match rng.below(24) {
-        0..=9 => EventKind::NoteOn { origin, channel, key, note_id: if origin == Origin::Midi { -1 } else { rng.below(40) as i32 - 1 }, velocity: rng.unit() as f32 },
+        0..=9 => EventKind::NoteOn {
+            origin,
+            channel,
+            key,
+            note_id: if origin == Origin::Midi { -1 } else { rng.below(40) as i32 - 1 },
+            velocity: rng.unit() as f32,
+        },
         10..=13 => EventKind::NoteOff { origin, addr: NoteAddr { channel: channel as i16, key: key as i16, note_id: -1 } },
         14 => EventKind::Sustain { channel, down: rng.below(2) == 0 },
         15 => EventKind::PitchBend { channel, value: rng.range(-1.0, 1.0) as f32 },
@@ -75,7 +81,12 @@ fn hammer(e: &mut Engine, rng: &mut Rng, calls: usize, what: &str) {
         let status = e.process(&events, &mut l[..n], &mut r[..n]);
         assert!(!status.rejected, "{what}, call {call}: a valid call was rejected");
         for i in 0..n {
-            assert!(l[i].is_finite() && r[i].is_finite() && l[i].abs() <= CEILING && r[i].abs() <= CEILING, "{what}, call {call}: sample {} / {}", l[i], r[i]);
+            assert!(
+                l[i].is_finite() && r[i].is_finite() && l[i].abs() <= CEILING && r[i].abs() <= CEILING,
+                "{what}, call {call}: sample {} / {}",
+                l[i],
+                r[i]
+            );
         }
         let m = e.take_meter();
         assert_eq!((m.solver_faults, m.output_faults, m.rejected_calls, m.ledger_overflows), (0, 0, 0, 0), "{what}, call {call}: {m:?}");
@@ -124,14 +135,26 @@ fn legal_extremes_of_every_control_with_full_polyphony() {
                     let mut e = engine(fs, &v);
                     let mut events = EventBuffer::new();
                     for k in 0..8 {
-                        events.push(0, EventKind::NoteOn { origin: Origin::Midi, channel: k, key: if extreme { 120 + k } else { k }, note_id: -1, velocity: 1.0 });
+                        events.push(
+                            0,
+                            EventKind::NoteOn {
+                                origin: Origin::Midi,
+                                channel: k,
+                                key: if extreme { 120 + k } else { k },
+                                note_id: -1,
+                                velocity: 1.0,
+                            },
+                        );
                         events.push(0, EventKind::PitchBend { channel: k, value: if extreme { 1.0 } else { -1.0 } });
                     }
                     let (mut l, mut r) = (vec![0.0f32; 1024], vec![0.0f32; 1024]);
                     for _ in 0..40 {
                         e.process(&events, &mut l, &mut r);
                         events.clear();
-                        assert!(l.iter().chain(r.iter()).all(|x| x.is_finite() && x.abs() <= CEILING), "{model:?} {mode:?} extreme {extreme} at {fs}");
+                        assert!(
+                            l.iter().chain(r.iter()).all(|x| x.is_finite() && x.abs() <= CEILING),
+                            "{model:?} {mode:?} extreme {extreme} at {fs}"
+                        );
                     }
                     let m = e.take_meter();
                     assert_eq!((m.solver_faults, m.output_faults, m.voices), (0, 0, 8), "{model:?} {mode:?} extreme {extreme} at {fs}");
@@ -164,7 +187,11 @@ fn full_range_sweeps_of_every_control_while_eight_voices_sound() {
             }
             let (a, log) = render_into(&mut engine(48_000.0, &v), &mut t, at as usize + 4000, &[333]);
             assert!(a.is_finite() && a.peak() <= CEILING, "{model:?} {mode:?}");
-            assert_eq!((log.last.solver_faults, log.last.output_faults, log.last.rejected_calls), (0, 0, 0), "{model:?} {mode:?}: a sweep faulted");
+            assert_eq!(
+                (log.last.solver_faults, log.last.output_faults, log.last.rejected_calls),
+                (0, 0, 0),
+                "{model:?} {mode:?}: a sweep faulted"
+            );
             assert_eq!(log.last.voices, 8);
         }
     }
@@ -227,7 +254,10 @@ fn an_injected_solver_fault_in_a_chord_costs_one_voice_and_nothing_else() {
             let v = patch(model, mode).with(P::Sustain, 1.0);
             let on = |e: &mut Engine, events: &mut EventBuffer, l: &mut [f32], r: &mut [f32]| {
                 for k in 0..6u8 {
-                    events.push(0, EventKind::NoteOn { origin: Origin::Native, channel: 0, key: 48 + 4 * k, note_id: k as i32, velocity: 1.0 });
+                    events.push(
+                        0,
+                        EventKind::NoteOn { origin: Origin::Native, channel: 0, key: 48 + 4 * k, note_id: k as i32, velocity: 1.0 },
+                    );
                 }
                 e.process(events, l, r);
                 events.clear();
@@ -282,7 +312,8 @@ fn instances_are_independent_and_can_run_on_any_thread() {
         let mut rng = Rng(5);
         (0..8).map(|_| random_patch(&mut rng)).collect()
     };
-    let alone: Vec<_> = patches.iter().enumerate().map(|(i, v)| render_into(&mut engine(fs, v), &mut performance(i as u64), frames, &[256]).0).collect();
+    let alone: Vec<_> =
+        patches.iter().enumerate().map(|(i, v)| render_into(&mut engine(fs, v), &mut performance(i as u64), frames, &[256]).0).collect();
     // The same eight, each on its own thread, all at once, each engine built on one thread and
     // moved to another.
     let handles: Vec<_> = patches
