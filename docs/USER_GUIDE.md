@@ -137,16 +137,17 @@ plugin is fully playable through the host's own parameter view.
 
 ## Factory patches
 
-Fifteen patches, five per model, seven in Orbit and eight in Tuned. **Nobody has auditioned them yet**: the
-descriptions say what each patch is built to do and what was measured on its renders (pitch relations, periodic or
-not, level), not how it sounds. Listening is the owner's gate before a release, and names and values may change
-with it. Levels are balanced by measurement: one A3 is equally loud (within half a decibel) in every sustained
-patch.
+Fifteen patches, five per model, seven in Orbit and eight in Tuned. The descriptions say what each patch is built to
+do and what was measured on its renders (pitch relations, periodic or not, level), not how it sounds; the owner's
+listening has only begun (`docs/verification/listening-review.md`), and names and values may change with it. Levels
+are balanced by measurement on a single A3, **weighted the way hearing is** (A-weighting), so that the very low
+frequencies some Orbit patches produce do not count as loudness; all fifteen sit within about 5 dB of each other.
+"Edge of Order" and "Labyrinth" put their energy an octave or more below the key: play them from middle C up.
 
 | Patch | Model, mode | What it is (design intent and measured behaviour; not auditioned) |
 |---|---|---|
 | Butterfly Engine | Lorenz, Orbit | Heard along Z with X and Y on the sides: the butterfly's wing-beat as a rough, breathing growl near the key. Not a tuned pitch. Play low and mid keys; move Dynamics to speed the beat. |
-| Edge of Order | Lorenz, Orbit | Slow, just above the ρ where the system would come to rest: long irregular surges along X. A texture, not a note. Hold a low key and wait; below Dynamics 0.24 it eventually falls silent. |
+| Edge of Order | Lorenz, Orbit | At three quarters speed, just above the ρ where the system would come to rest, heard between Y and Z: a low, rough tone that surges irregularly. Its energy sits well below the key, so play from middle C up; on low keys most of it is below hearing. Below Dynamics 0.24 it eventually falls silent. |
 | Double Scroll Choir | Lorenz, Tuned | A sine at the key whose phase drifts with the butterfly, slowly and differently left and right. Slow attack; chords beat gently without leaving their pitch. |
 | Magnetic Growl | Lorenz, Tuned | Full Influence, the flow at four times the usual speed along Z, exact mono: a punchy pitched bass with a rough, unsteady edge. Play below middle C. |
 | Event Disturbance | Lorenz, Orbit | Fast and short: a burst of the attractor that dies away by itself. Percussive; every strike starts somewhere else on the butterfly, so no two are alike. |
@@ -156,8 +157,8 @@ patch.
 | Tidal Lead | Rössler, Tuned | The flow at four times the usual speed and strong Influence, wide: a sustained lead at the key's pitch with a quick, irregular shimmer. Play melodies above middle C. |
 | Slow Collapse | Rössler, Tuned | The slowest flow, heard along Z: almost a pure tone, with the fold arriving now and then as a brief change of colour. Long attack and release. |
 | Cyclic Glass | Thomas, Tuned | A struck tone at the key with a long decay, its colour turning slowly as the system walks. Play single notes high up. |
-| Labyrinth | Thomas, Orbit | B lowered to 0.18 where the walk between the system's cells is chaotic: a hollow, wandering, low-pitched murmur. A texture more than a note. |
-| Symmetry Break | Thomas, Orbit | On a closed orbit (b = 0.216): a steady, hollow periodic tone about an octave below the key. Left and right are the same wave a third of a period apart. |
+| Labyrinth | Thomas, Orbit | B lowered to 0.18 where the walk between the system's cells is chaotic: a hollow, wandering murmur an octave or more below the key. Play above middle C; on low keys most of it is below hearing. |
+| Symmetry Break | Thomas, Orbit | On a closed orbit (b = 0.216): a steady, hollow periodic tone about a fifth below the key. Left and right are the same wave a third of a period apart. |
 | Alien Reed | Thomas, Tuned | The flow at four times the usual speed, full Influence, wide: a nasal tone at the key whose second harmonic and stereo image never sit still. Play sustained phrases. |
 | Pendular Veil | Thomas, Tuned | Slow and wide: a soft pad at the key whose stereo image swings as the system turns. Hold chords. |
 

@@ -363,6 +363,20 @@ pub struct Features {
     pub level_motion_db: f64,
     /// Correlation of left and right, `-1..=1` (1 is mono).
     pub correlation: f64,
+    /// The RMS level with the spectrum A-weighted (IEC 61672), in dBFS: a
+    /// rough stand-in for loudness that, unlike plain RMS, does not count
+    /// what lies below the range of hearing.
+    pub a_weighted_db: f64,
+    /// Share of the power above 40 Hz.
+    pub audible_share: f64,
+}
+
+/// The A-weighting gain (linear amplitude) at `hz`.
+pub fn a_weight(hz: f64) -> f64 {
+    let f2 = hz * hz;
+    let ra = 12_194.0f64.powi(2) * f2 * f2
+        / ((f2 + 20.6f64.powi(2)) * ((f2 + 107.7f64.powi(2)) * (f2 + 737.9f64.powi(2))).sqrt() * (f2 + 12_194.0f64.powi(2)));
+    ra * 10f64.powf(2.0 / 20.0)
 }
 
 /// Measures `audio` (see [`Features`]). The spectrum is the average of
@@ -431,6 +445,13 @@ pub fn features(audio: &Stereo, sample_rate: f64, window: usize) -> Features {
         .map(|k| power[k])
         .sum();
     f.dominant_share = if total > 0.0 { near / total } else { 0.0 };
+    if total > 0.0 {
+        let weighted: f64 = (1..bins).map(|k| a_weight(hz(k)).powi(2) * power[k]).sum();
+        f.a_weighted_db = f.rms_db + 10.0 * (weighted / total).max(1e-30).log10();
+        f.audible_share = (1..bins).filter(|k| hz(*k) >= 40.0).map(|k| power[k]).sum::<f64>() / total;
+    } else {
+        f.a_weighted_db = f.rms_db;
+    }
     let band: Vec<f64> = (1..bins).filter(|k| (20.0..=16_000.0).contains(&hz(*k))).map(|k| power[k]).collect();
     if !band.is_empty() && band.iter().all(|p| *p > 0.0) {
         let geometric = (band.iter().map(|p| p.ln()).sum::<f64>() / band.len() as f64).exp();

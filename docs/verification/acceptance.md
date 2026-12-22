@@ -162,12 +162,21 @@ See [hosts-and-validators.md](hosts-and-validators.md) for the embedding runs an
 
 Fifteen factory patches, five per model, seven Orbit and eight Tuned; all valid, all distinct by name and by at
 least two shaping controls or model/mode (`at07_state`). On a tour of the keyboard and on a chord every patch is
-finite, ends in exact silence, has zero faults, **zero protection frames and zero rate-limited blocks**. One A3 at
-velocity 0.8 has its loudest second at −26.0 ± 0.2 dBFS RMS for every sustained patch ("Event Disturbance" is set by
-its peak, 0.19). The closest pair on the tour is 3.8 dB apart (Folded Signal / Period Doubling; minimum accepted 2).
-Every sustained Orbit patch still sounds after 90 s of a held A2; the equilibrium diagnostic is exactly silent after
-60 s. "Period Doubling" has a line an octave below its turn rate, and none with Dynamics at 0. The default patch is
-audible within 50 ms at a peak between 0.05 and 0.3.
+finite, ends in exact silence, has zero faults, **zero protection frames and zero rate-limited blocks**. Levels are
+compared **A-weighted**: the loudest second of one A3 at velocity 0.8 is between −35.5 and −40.8 dB(A) for all
+fifteen (−29.8 … −35.5 on A4), with at least 68 % of the power above 40 Hz. The closest pair on the tour is 3.8 dB
+apart (Folded Signal / Period Doubling; minimum accepted 2). Every sustained Orbit patch still sounds after 90 s of
+a held A2; the equilibrium diagnostic is exactly silent after 60 s. "Period Doubling" has a line an octave below
+its turn rate, and none with Dynamics at 0. The default patch is audible within 50 ms at a peak between 0.05 and
+0.3.
+
+**A defect the owner's listening found (2026-12-22).** The first balance used plain RMS (every patch at −26 dBFS).
+"Edge of Order" (then Lorenz along X at Rate 0.25) was reported inaudible: its RMS was right, but only 2 % of its
+power was above 40 Hz on C2 and its A-weighted level on A3 was 16 dB under the Tuned patches; "Labyrinth" had the
+same problem (15 dB under). Both were redesigned (Edge of Order: Rate 0.75, between Y and Z; Labyrinth: Rate 1.4),
+"Symmetry Break" was sped up to Rate 1.4, all levels were re-set by A-weighted level, and the xtask test
+`every_preset_is_audible_and_levels_are_balanced_as_heard` now fails on the old values. RMS is not loudness; the
+earlier claim that the levels were "balanced" was a claim about RMS only.
 
 **Not shown, and not claimed:** that any of this is musical. Nobody has listened to these files (AT-15).
 
@@ -183,5 +192,6 @@ audible within 50 ms at a peak between 0.05 and 0.3.
    or Y and a broad one along Z between 211 and 287 Hz. The time scales `P` are the TDD's and are not tuned to these.
 3. **Lorenz below Dynamics ≈ 0.24 comes to rest** (ρ < 24.74, after a transient that can last many seconds near the
    threshold). Documented in the user guide; "Edge of Order" sits just above it.
-4. **Orbit is about 10 dB quieter than Tuned** at equal Output, so the Orbit presets sit at +1 … +4.5 dB and the Tuned
-   ones at −2 … −8 dB.
+4. **Orbit is about 10 dB quieter than Tuned** at equal Output, and much of what the slower Orbit settings produce is
+   below the range of hearing, so the Orbit presets sit at +1.5 … +6 dB and the Tuned ones at −2 … −8 dB. Orbit at low
+   Rate on low keys is largely infrasonic: that follows from the TDD's time scales and is stated in the user guide.

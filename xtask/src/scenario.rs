@@ -19,8 +19,10 @@ pub struct Scenario {
     pub frames: u64,
 }
 
-pub const NAMES: [&str; 15] =
-    ["c2", "note", "a4", "high", "repeat", "tour", "chord", "drone", "sweep", "octaves", "velocity", "bend", "pedal", "steal", "silence"];
+pub const NAMES: [&str; 16] = [
+    "c2", "note", "a4", "high", "repeat", "tour", "chord", "drone", "middrone", "sweep", "octaves", "velocity", "bend", "pedal", "steal",
+    "silence",
+];
 
 fn on(t: &mut Timeline, at: u64, channel: u8, key: u8, velocity: f32) {
     t.at(at, EventKind::NoteOn { origin: Origin::Midi, channel, key, note_id: -1, velocity });
@@ -84,6 +86,12 @@ pub fn build(name: &str, rate: f64, seconds: f64) -> Res<Scenario> {
             t.note(0, hold, 0, 33, 0.7);
             t.note(0, hold, 0, 40, 0.7);
             "A1 and E2 (keys 33 40) at velocity 0.7, held for 90 % of the duration".to_owned()
+        }
+        "middrone" => {
+            hold = s(seconds * 0.9);
+            t.note(0, hold, 0, 57, 0.7);
+            t.note(0, hold, 0, 64, 0.7);
+            "A3 and E4 (keys 57 64) at velocity 0.7, held for 90 % of the duration".to_owned()
         }
         "sweep" => {
             for key in [45u8, 57, 64] {

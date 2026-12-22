@@ -175,7 +175,7 @@ fn render_one(out: &Path, preset: &str, tag: &str, values: &ParamValues, scenari
 const PER_PRESET: [(&str, f64); 3] = [("note", 6.0), ("chord", 10.0), ("tour", 14.0)];
 /// Extra cases: scenario, preset, seconds.
 const EXTRA: [(&str, &str, f64); 13] = [
-    ("drone", "Edge of Order", 40.0),
+    ("middrone", "Edge of Order", 40.0),
     ("drone", "Slow Collapse", 40.0),
     ("drone", "Pendular Veil", 30.0),
     ("sweep", "Folded Signal", 15.0),
@@ -268,18 +268,18 @@ pub fn run(args: &Args) -> Res<()> {
     let _ = writeln!(m, "## Files\n");
     let _ = writeln!(
         m,
-        "Held part: from a quarter of the way to the key-up until the key-up. *Strongest line* is the frequency of the strongest\nspectral line there and *share* the part of the power within 1.5 % of it; *tone motion* is the standard deviation of the\nshort-time spectral centroid over its mean. *Protection* counts output frames above the ceiling's knee; *capped* is the\nshare of 512-frame blocks in which a voice's flow was rate-limited.\n"
+        "Held part: from a quarter of the way to the key-up until the key-up. *Held dB(A)* is its level with the spectrum\nA-weighted and *above 40 Hz* the share of its power there: plain RMS counts energy below the range of hearing, these\ndo not. *Strongest line* is the frequency of the strongest\nspectral line there and *share* the part of the power within 1.5 % of it; *tone motion* is the standard deviation of the\nshort-time spectral centroid over its mean. *Protection* counts output frames above the ceiling's knee; *capped* is the\nshare of 512-frame blocks in which a voice's flow was rate-limited.\n"
     );
     let _ = writeln!(
         m,
-        "| File | Preset | Scenario | Length | Peak | RMS | Held RMS | Strongest line | Share | Centroid | Tone motion | Width | Protection | Capped | Steals | SHA-256 |"
+        "| File | Preset | Scenario | Length | Peak | RMS | Held RMS | Held dB(A) | Above 40 Hz | Strongest line | Share | Centroid | Tone motion | Width | Protection | Capped | Steals | SHA-256 |"
     );
-    let _ = writeln!(m, "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|");
+    let _ = writeln!(m, "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|");
     for e in entries.iter() {
         let h = &e.measured.held;
         let _ = writeln!(
             m,
-            "| `{}` | {} | {} | {:.2} s | {:.1} dBFS | {:.1} dBFS | {:.1} dBFS | {:.1} Hz | {:.2} | {:.0} Hz | {:.3} | {} | {} | {:.0} % | {} | `{}` |",
+            "| `{}` | {} | {} | {:.2} s | {:.1} dBFS | {:.1} dBFS | {:.1} dBFS | {:.1} | {:.0} % | {:.1} Hz | {:.2} | {:.0} Hz | {:.3} | {} | {} | {:.0} % | {} | `{}` |",
             e.file,
             e.preset,
             e.scenario,
@@ -287,6 +287,8 @@ pub fn run(args: &Args) -> Res<()> {
             e.measured.peak_db,
             e.measured.rms_db,
             h.rms_db,
+            h.a_weighted_db,
+            100.0 * h.audible_share,
             h.dominant_hz,
             h.dominant_share,
             h.centroid_hz,
@@ -305,7 +307,7 @@ pub fn run(args: &Args) -> Res<()> {
             seen.push(e.scenario.clone());
             let _ = writeln!(
                 m,
-                "* **{}** ({} events): {}. Keys and pedals are up at 60 % of the nominal length (90 % for `drone`); the rest is the patch's release.",
+                "* **{}** ({} events): {}. Keys and pedals are up at 60 % of the nominal length (90 % for the drones); the rest is the patch's release.",
                 e.scenario,
                 e.events.len(),
                 e.description
@@ -346,7 +348,7 @@ pub fn run(args: &Args) -> Res<()> {
     for line in [
         "Are the three systems discernible by ear (compare the three Orbit files of one scenario, then the Tuned ones)?",
         "Is Tuned useful for melody and chords, and is its timbre change with Influence enough? (Measured: most of the power stays at the carrier. See ADR 0003.)",
-        "Is Orbit interesting at low rates (`edge-of-order--drone.wav`) and playable where its descriptions say it is?",
+        "Is Orbit interesting at low rates (`edge-of-order--middrone.wav`) and playable where its descriptions say it is?",
         "Do the sweep, bend and velocity files change smoothly, with no clicks or zipper noise?",
         "Does the steal file thump more than is acceptable? Are levels predictable from preset to preset?",
         "Is the stereo image of the wide patches pleasant, and mono-compatible enough?",
@@ -460,27 +462,54 @@ mod tests {
         );
     }
 
-    /// Levels are balanced by measurement: one A3 at velocity 0.8 has its
-    /// loudest second at −26 dBFS RMS for every sustained patch.
+    /// No factory patch is inaudible, and none is much quieter than the rest
+    /// **as heard**: levels are compared A-weighted, so energy below the
+    /// range of hearing does not count. (Plain RMS was the first criterion
+    /// and let through two Orbit patches with most of their energy below
+    /// 40 Hz; the owner found one of them inaudible.)
     #[test]
-    fn preset_levels_are_balanced() {
-        let note = scenario::build("note", RATE, 6.0).unwrap();
-        for p in FACTORY.iter() {
-            let r = scenario::render(&p.values(), RATE, &note).unwrap();
-            let energy: Vec<f64> =
-                r.audio.l.iter().zip(r.audio.r.iter()).map(|(l, r)| (*l as f64 * *l as f64 + *r as f64 * *r as f64) / 2.0).collect();
-            let window = RATE as usize;
-            let loudest = (0..energy.len().saturating_sub(window))
-                .step_by(4800)
-                .map(|k| energy[k..k + window].iter().sum::<f64>() / window as f64)
-                .fold(0.0, f64::max);
-            let level = db(loudest.sqrt());
-            println!("{:<20} loudest second {level:6.1} dBFS, peak {:.3}", p.name, r.audio.peak());
-            if p.name == "Event Disturbance" {
-                // A burst shorter than a second: set by its peak.
-                assert!((0.12..0.3).contains(&r.audio.peak()), "{}: peak {}", p.name, r.audio.peak());
-            } else {
-                assert!((level + 26.0).abs() <= 0.5, "{}: {level} dBFS", p.name);
+    fn every_preset_is_audible_and_levels_are_balanced_as_heard() {
+        for (name, key_note) in [("note", "A3"), ("a4", "A4")] {
+            let s = scenario::build(name, RATE, 6.0).unwrap();
+            for p in FACTORY.iter() {
+                let r = scenario::render(&p.values(), RATE, &s).unwrap();
+                // The loudest second, so decaying patches are judged where they sound.
+                let window = RATE as usize;
+                let best = (0..r.audio.len().saturating_sub(window))
+                    .step_by(4800)
+                    .map(|k| features(&Stereo { l: r.audio.l[k..k + window].to_vec(), r: r.audio.r[k..k + window].to_vec() }, RATE, 8192))
+                    .max_by(|a, b| a.a_weighted_db.total_cmp(&b.a_weighted_db))
+                    .unwrap();
+                println!(
+                    "{:<20} {key_note}: {:6.1} dB(A), {:6.1} dBFS RMS, {:3.0} % above 40 Hz, peak {:.3}",
+                    p.name,
+                    best.a_weighted_db,
+                    best.rms_db,
+                    100.0 * best.audible_share,
+                    r.audio.peak()
+                );
+                assert!(
+                    best.audible_share > 0.6,
+                    "{} on {key_note}: only {:.0} % of its power is above 40 Hz",
+                    p.name,
+                    100.0 * best.audible_share
+                );
+                assert!(r.audio.peak() < 0.3, "{} on {key_note}: a single note peaks at {}", p.name, r.audio.peak());
+                if name == "note" {
+                    assert!(
+                        (-44.0..=-33.0).contains(&best.a_weighted_db),
+                        "{} on A3: {:.1} dB(A) is outside the common range",
+                        p.name,
+                        best.a_weighted_db
+                    );
+                } else {
+                    assert!(
+                        (-38.0..=-27.0).contains(&best.a_weighted_db),
+                        "{} on A4: {:.1} dB(A) is outside the common range",
+                        p.name,
+                        best.a_weighted_db
+                    );
+                }
             }
         }
     }

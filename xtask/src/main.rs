@@ -149,8 +149,23 @@ fn survey(args: &Args) -> Res<()> {
         None => vec!["c2", "note", "a4", "high", "chord"],
     };
     println!(
-        "{:<20} {:<6} {:>7} {:>6} {:>8} {:>8} {:>6} {:>6} {:>6} {:>6} {:>6} {:>5} {:>5} {:>5}",
-        "preset", "input", "rms dB", "peak", "dom Hz", "cent Hz", "share", "flat", "cMove", "lMove", "corr", "prot", "cap%", "flt"
+        "{:<20} {:<6} {:>7} {:>7} {:>6} {:>6} {:>8} {:>8} {:>6} {:>6} {:>6} {:>6} {:>6} {:>5} {:>5} {:>5}",
+        "preset",
+        "input",
+        "rms dB",
+        "dB(A)",
+        ">40Hz",
+        "peak",
+        "dom Hz",
+        "cent Hz",
+        "share",
+        "flat",
+        "cMove",
+        "lMove",
+        "corr",
+        "prot",
+        "cap%",
+        "flt"
     );
     for preset in presets::FACTORY.iter().filter(|p| args.get("--preset").is_none_or(|n| n == p.name)) {
         for input in &inputs {
@@ -161,10 +176,12 @@ fn survey(args: &Args) -> Res<()> {
             let held = Stereo { l: r.audio.l[from..to].to_vec(), r: r.audio.r[from..to].to_vec() };
             let f = at_core::analysis::features(&held, rate, 8192);
             println!(
-                "{:<20} {:<6} {:>7.1} {:>6.3} {:>8.1} {:>8.1} {:>6.3} {:>6.3} {:>6.3} {:>6.2} {:>6.3} {:>5} {:>5.0} {:>5}",
+                "{:<20} {:<6} {:>7.1} {:>7.1} {:>6.2} {:>6.3} {:>8.1} {:>8.1} {:>6.3} {:>6.3} {:>6.3} {:>6.2} {:>6.3} {:>5} {:>5.0} {:>5}",
                 preset.name,
                 input,
                 f.rms_db,
+                f.a_weighted_db,
+                f.audible_share,
                 r.audio.peak(),
                 f.dominant_hz,
                 f.centroid_hz,
