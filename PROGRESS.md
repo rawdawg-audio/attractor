@@ -3,10 +3,11 @@
 Facts only: state, exact commands with exit statuses, open gates, blockers, next action. **Read this first.**
 The plugin is **not release-ready**: mandatory gates are open (see "Open gates").
 
-Branch `impl/attractor-v0.1`, pushed on the owner's instruction (2026-12-22) and open as pull request
-<https://github.com/rawdawg-audio/attractor/pull/1> against `main`. No tag, no release. CI: the Ubuntu job and the licence audit pass as of
-`dde955c`; the Windows job has not passed yet (all its tests pass; a script after them failed, fixed in the tree; see
-"CI on the pull request"). Development machine: 12th Gen
+The work of branch `impl/attractor-v0.1` is on `main`: pull request
+<https://github.com/rawdawg-audio/attractor/pull/1> was merged by the owner on 2026-12-22 (merge commit `09c5635`) and
+the branch is deleted. No tag, no release. CI: the last run on the pull request (51116776593 at `e4e4596`) passed
+all three jobs, every step (see "CI on the pull request"); the run the merge started on `main` (51134935899) had not
+finished when this was written and **its result has not been read**. Development machine: 12th Gen
 Intel Core i7-12650H, WSL2 (Linux 5.15.167.4-microsoft-standard-WSL2) on Windows 11, Rust 1.99.0, WSLg display
 (`DISPLAY=:0`, software OpenGL), no sound card, shared with other workloads.
 
@@ -22,12 +23,12 @@ Intel Core i7-12650H, WSL2 (Linux 5.15.167.4-microsoft-standard-WSL2) on Windows
 
 | # | Slice | State |
 |---|---|---|
-| 1 | Baseline, ADRs 0001–0005, plan, CI and release files, scripts | done; CI: Ubuntu and the audit pass, Windows not yet (below); the Release workflow has never run |
+| 1 | Baseline, ADRs 0001–0005, plan, CI and release files, scripts | done; CI passes on Ubuntu, Windows (MSVC) and the audit (below); the Release workflow has never run |
 | 2 | AT-01 dynamics and oracle | done |
 | 3 | AT-02/03 engine | done; engine equals the independent oracle to 2e-8 |
 | 4 | AT-04/05/06 voices, events, real time | done |
 | 5 | AT-07 state, presets, CLI | done; 15 presets chosen from a measured map and balanced by measurement |
-| 6 | AT-09/10 adapters | done on Linux and as Windows (gnu build) executables; validators not run |
+| 6 | AT-09/10 adapters | done on Linux and Windows (gnu build here, MSVC in CI); validators not run |
 | 7 | AT-08 editor, AT-11 presets | done; six real screenshots; 64-file listening set |
 | 8 | AT-12/13/14 | resilience tests, 30-minute soak, mutation check, packages, ABI smoke, licence audit, Windows (gnu) run, a local release replay and the rawDAWg journey (both formats, Linux) done |
 | 9 | AT-15 owner listening | NOT RUN (owner) |
@@ -81,11 +82,10 @@ dist/attractor-0.1.0-windows-x86_64   (Windows gnu build, not MSVC)
 | 51036508363 | `5d5493c` | PASS | FAIL: one test, `at09_clap_editor_path::editor_threads_and_restores_running_concurrently_stay_consistent`; later steps did not run | the same test failed; then `at09_clap_gui` did not return and the run was cancelled after about 28 minutes |
 | 51042066935 | `8210792` | | cancelled by the next push | cancelled by the next push |
 | 51043961495 | `fbd9c3a` | PASS | FAIL: 234 of 235 tests passed; `at10_vst3_gui`: "the host's handler was called from another thread … `end 102 OFF-THREAD`"; later steps did not run | FAIL: every target passed except `at09_clap_gui` and `at10_vst3_gui`, both ended by the watchdog in "wait for the child window"; later steps did not run |
-
 | 51112943846 | `dde955c` | PASS | **PASS, every step**: format, clippy, 235 tests under Xvfb, inventory, the embedding tests again on one core, release build, package, ABI smoke, checksums, 45 release-script tests on the real package, benchmark, artifact | FAIL after the tests: **235 passed, 0 failed** in 23 result lines, both embedding tests on Mesa llvmpipe included; then `scripts/check_test_inventory.py` died with a `UnicodeDecodeError` (cp1252); release build, package, ABI smoke and the later steps were skipped |
+| 51116776593 | `e4e4596` | PASS | **PASS, every step** (235 tests, inventory "all 18 test targets ran and passed", the one-core embedding run, release build, package, ABI smoke, checksums, 48 release-script tests on the real package, benchmark, artifact) | **PASS, every step**, the first time the job got past its tests: 235 tests in 23 result lines (embedding tests on Mesa llvmpipe), inventory "all 18 test targets ran and passed (235 tests in them)", release build, package, `xtask.exe abi-smoke --package dist/attractor-0.1.0-windows-x86_64 --expect-version 0.1.0` "ABI smoke test passed", checksums, 48 release-script tests on the real package, benchmark, artifact |
 
-Five causes. The first four are confirmed fixed by run 51112943846; the fifth is fixed in the tree and **has not
-been through CI**, and the Windows steps after the inventory check have still never run there:
+The pull request was merged after that run. Five causes, all five confirmed fixed by run 51116776593:
 
 1. **Concurrency test (test defect).** It ran a fixed 3 000 audio blocks, which on a runner with few cores can
    finish before the editor thread is scheduled. Reproduced with `taskset -c 0`, fixed in `8210792`; it passed on
@@ -122,8 +122,12 @@ Mandelbrot uses the same baseview version and the same window code, so both prod
 (its test window fits the runner's screen, and its CI has not lost the X11 race). Its repository was not touched;
 this is for the owner to know. Neither defect has been reported to baseview's authors.
 
-The session could not bind the pull request in the app (`bind_pr` could not read it), so CI is not watched from
-here: results reach this file when the owner relays them.
+The session could not bind the pull request in the app (`bind_pr` could not read it), so CI was not watched from
+here: results reached this file when the owner relayed them, and the last run was read after the merge.
+
+After the merge: the push to `main` started CI run 51134935899 at `09c5635` (not finished when this was written,
+result not read), and Dependabot opened pull request 2 (`softprops/action-gh-release` 3.0.5 → 3.1.0, the action the
+Release workflow uses; its CI run 51135165830 likewise not read). Neither has been reviewed.
 
 ## Open gates (the plugin is not release-ready while any of these is open)
 
@@ -132,7 +136,7 @@ here: results reach this file when the owner relays them.
 | AT-15 listening; the listening parts of AT-03 and AT-11 | OPEN: the owner's remarks so far (2026-12-22): "they seem fine", then "edge of order is unadible" (fixed), then "Both audible" for the redesigned Edge of Order and Labyrinth; `docs/verification/listening-review.md`. The checklist and an explicit sign-off are outstanding; nothing was heard in a host |
 | AT-06 timing on dedicated hardware | NOT RUN: only shared-machine indications exist |
 | AT-09 / AT-10 validators | NOT RUN: `clap-validator`, `pluginval`, Steinberg `validator` are not on the machine; running downloaded binaries needs the owner's approval. Commands in `docs/verification/hosts-and-validators.md` |
-| AT-13 Windows MSVC, Ubuntu under Xvfb, CI and Release workflows, signing | OPEN. Ubuntu 22.04 under Xvfb: PASS in CI at `dde955c`, every step. Windows MSVC: all 235 tests pass in CI at `dde955c`; the job failed in a script after them (fixed in the tree), so its release build, package and ABI smoke have never run. Release workflow and signing NOT RUN |
+| AT-13 Windows MSVC, Ubuntu under Xvfb, CI and Release workflows, signing | OPEN. CI workflow: PASS at `e4e4596` (run 51116776593), every step of the Ubuntu 22.04 (Xvfb) and Windows 2022 (MSVC) jobs: tests, release build, package, ABI smoke of the packaged binaries, checksums. The embedding tests ran on software OpenGL on both, so this is not a GPU run, and the CI packages were not loaded in any host. Release workflow and signing NOT RUN |
 | AT-14 | PARTIAL: rawDAWg `15e35b3` (unmodified, isolated, built in a scratch clone) ran the journey in both formats, 16 machine-checked results PASS each (`docs/verification/rawdawg.md`). BLOCKED there: the live trajectory and scope (the null audio device runs faster than real time). NOT RUN: hearing, bend/sustain, live MIDI, automation clips, Windows, any other host |
 | AT-12 adapters under a 30-minute soak | NOT RUN: the soak drives the engine; the adapters have ABI tests, not a long run |
 
@@ -180,11 +184,9 @@ here: results reach this file when the owner relays them.
 ## Next action
 
 1. Owner: listen to `artifacts/listening/` (`cargo xtask listen --out artifacts/listening`) and decide the items
-   above; approve or refuse validators and a push.
-2. Read the next CI run on the pull request. On Windows the steps after the inventory check (release build,
-   package, ABI smoke, the release-script tests on the real package) have never run, so expect to learn something
-   there too. When both jobs are green: the Release workflow as a dry run
-   if the owner asks for it.
+   above; approve or refuse validators.
+2. Read CI run 51134935899 on `main` and review Dependabot's pull request 2. The Release workflow as a dry run
+   only if the owner asks for it.
 3. Re-run the rawDAWg journey (`python3 scripts/rawdawg_journey.py`) on the fixed editor and the full mutation
    check on the final commit.
 4. A dedicated-hardware benchmark and, if a sound card is available, a real-time device run.

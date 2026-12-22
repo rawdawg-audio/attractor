@@ -7,7 +7,9 @@ What was run, where, and with which build. The distinctions are kept throughout:
   desktop shared with other programs.
 * **Windows (gnu build)** means executables cross-built for `x86_64-pc-windows-gnu` and run on that machine's
   Windows 11 through WSL interop. **It is not the MSVC build** that CI makes and a release would ship.
-* **Windows (MSVC)** and **Ubuntu on GitHub's runners** exist only in the workflow files, which have never run.
+* **Windows (MSVC)** and **Ubuntu on GitHub's runners** mean the CI workflow's jobs (Windows 2022, Ubuntu 22.04 under
+  Xvfb), no GPU: the embedding tests run on software OpenGL there (Mesa llvmpipe on Windows). Nothing from those
+  jobs was loaded in a host or a validator. The Release workflow has never run.
 
 ## Automated ABI tests (run with every `cargo test`)
 
@@ -30,6 +32,8 @@ library has its own allocator).
 | Windows (gnu build), whole workspace, earlier logged run | **232 passed, 0 failed** in 19 executables, inventory complete, both Win32 embedding tests included | [logs/cargo-test-windows-gnu.txt](logs/cargo-test-windows-gnu.txt) |
 | Windows (MSVC, Mesa llvmpipe for the embedding tests), CI run 51112943846 at `dde955c` | **235 passed, 0 failed**, both embedding tests included. The job itself failed afterwards in `scripts/check_test_inventory.py` (a text encoding left to the locale; fixed), so the inventory was not confirmed there and the later steps did not run | the CI workflow's Windows job |
 | Ubuntu 22.04 under Xvfb, same CI run | **235 passed, 0 failed**, inventory complete; the two embedding tests passed again pinned to one CPU core; every later step of the job passed | the CI workflow's Ubuntu job |
+| Windows (MSVC, Mesa llvmpipe for the embedding tests), CI run 51116776593 at `e4e4596` (the last on the pull request) | **235 passed, 0 failed**, inventory complete ("all 18 test targets ran and passed (235 tests in them)"); then release build, package, `abi-smoke` of the packaged `Attractor.clap` and `Attractor.vst3` ("ABI smoke test passed"), checksums and the 48 release-script tests all passed | the CI workflow's Windows job |
+| Ubuntu 22.04 under Xvfb, same CI run | **235 passed, 0 failed**, inventory complete, the one-core embedding run and every later step passed | the CI workflow's Ubuntu job |
 | The CI run before, 51043961495 at `fbd9c3a` | FAILED on the two defects described below (Windows: `at09_clap_gui` and `at10_vst3_gui` ended by the watchdog; Ubuntu: `at10_vst3_gui`) | |
 
 **Two defects found by the first CI runs (2026-12-22), both in how the editor meets its window toolkit, both
