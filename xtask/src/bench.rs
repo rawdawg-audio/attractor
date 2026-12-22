@@ -165,7 +165,9 @@ pub fn cpu_model() -> String {
 
 /// The machine's load average as the kernel reports it (Linux), or a note that it is not available.
 fn load_average() -> String {
-    std::fs::read_to_string("/proc/loadavg").map(|s| s.split_whitespace().take(3).collect::<Vec<_>>().join(" ")).unwrap_or_else(|_| "not available".into())
+    std::fs::read_to_string("/proc/loadavg")
+        .map(|s| s.split_whitespace().take(3).collect::<Vec<_>>().join(" "))
+        .unwrap_or_else(|_| "not available".into())
 }
 
 /// The CPUs the scheduler may run this process on (Linux), as the kernel prints the list.
@@ -357,8 +359,20 @@ pub fn bench(args: &Args) -> Res<()> {
             let mean = times.iter().sum::<f64>() / times.len() as f64;
             times.sort_by(f64::total_cmp);
             let q = |f: f64| times[((times.len() - 1) as f64 * f) as usize];
-            let stats = Stats { blocks, mean, p50: q(0.50), p95: q(0.95), p99: q(0.99), p999: q(0.999), max: *times.last().unwrap(), over, capped: 0, steals: 0 };
-            let name = format!("CLAP ABI: {} {}{}", model.name(), mode.name(), if load == Load::Automation { ", dense automation" } else { "" });
+            let stats = Stats {
+                blocks,
+                mean,
+                p50: q(0.50),
+                p95: q(0.95),
+                p99: q(0.99),
+                p999: q(0.999),
+                max: *times.last().unwrap(),
+                over,
+                capped: 0,
+                steals: 0,
+            };
+            let name =
+                format!("CLAP ABI: {} {}{}", model.name(), mode.name(), if load == Load::Automation { ", dense automation" } else { "" });
             let case = Case { name, rate: 48_000.0, block: 256, voices: 8, patch: p, key, load };
             row(&mut out, &case, &stats);
             eprintln!("{:44}  48 kHz block  256 voices 8: p99 {:7.1} µs", case.name, stats.p99 * 1e6);

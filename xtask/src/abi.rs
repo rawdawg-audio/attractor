@@ -788,7 +788,16 @@ pub fn run(args: &Args) -> Res<()> {
 /// from `first_key`, and returns the wall-clock time of each of `blocks`
 /// `process` calls of `block` frames at `rate`. With `automation`, eight
 /// points per block on six continuous parameters, as in the engine benchmark.
-pub fn time_clap(path: &Path, patch: &ParamValues, first_key: u8, voices: usize, rate: f64, block: usize, blocks: usize, automation: bool) -> Res<Vec<f64>> {
+pub fn time_clap(
+    path: &Path,
+    patch: &ParamValues,
+    first_key: u8,
+    voices: usize,
+    rate: f64,
+    block: usize,
+    blocks: usize,
+    automation: bool,
+) -> Res<Vec<f64>> {
     use at_core::params::{ParamId as P, DESCRIPTORS};
     // SAFETY: loads the plugin binary the user asked to measure; a broken file fails to load.
     let entry = unsafe { PluginEntry::load(path) }?;
@@ -818,10 +827,19 @@ pub fn time_clap(path: &Path, patch: &ParamValues, first_key: u8, voices: usize,
             }
         }
         let mut ev_out = EventBuffer::new();
-        let mut out_audio = out_ports
-            .with_output_buffers([AudioPortBuffer { latency: 0, channels: AudioPortBufferType::f32_output_only([&mut l[..], &mut r[..]]) }]);
+        let mut out_audio = out_ports.with_output_buffers([AudioPortBuffer {
+            latency: 0,
+            channels: AudioPortBufferType::f32_output_only([&mut l[..], &mut r[..]]),
+        }]);
         let start = std::time::Instant::now();
-        proc_.process(&InputAudioBuffers::empty(), &mut out_audio, &InputEvents::from_buffer(&ev_in), &mut OutputEvents::from_buffer(&mut ev_out), None, None)?;
+        proc_.process(
+            &InputAudioBuffers::empty(),
+            &mut out_audio,
+            &InputEvents::from_buffer(&ev_in),
+            &mut OutputEvents::from_buffer(&mut ev_out),
+            None,
+            None,
+        )?;
         if b > 0 {
             times.push(start.elapsed().as_secs_f64());
         }
