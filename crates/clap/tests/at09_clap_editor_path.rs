@@ -470,7 +470,15 @@ fn editor_threads_and_restores_running_concurrently_stay_consistent() {
         std::thread::yield_now();
     }
     let mut all = Vec::new();
-    for round in 0..3_000u32 {
+    // At least 3000 blocks, and on until the editor thread has made a few hundred gestures: on a
+    // machine with few cores (a CI runner) it gets little time while this thread runs blocks, and
+    // a fixed number of rounds says nothing about how much the two overlapped.
+    let mut round = 0u32;
+    while round < 3_000 || (made.load(Ordering::Relaxed) < 500 && round < 2_000_000) {
+        round += 1;
+        if round % 64 == 0 {
+            std::thread::yield_now();
+        }
         if round % 7 == 0 {
             rig.core.post_restore(&ParamValues::default().with(P::Rate, 0.6 + (round % 13) as f64 * 0.1));
         }
@@ -487,7 +495,7 @@ fn editor_threads_and_restores_running_concurrently_stay_consistent() {
     }
     assert!(well_formed(&all), "gestures were torn by the race");
     assert_eq!(rig.engine.values().get(P::Rate), rig.core.params.get(P::Rate), "engine and host-visible value agree at rest");
-    assert!(edits > 100, "the editor thread really ran ({edits} gestures)");
+    assert!(edits >= 500, "the editor thread really ran ({edits} gestures in {round} blocks)");
 }
 
 // ---- The editor port against the real callbacks ---------------------------
