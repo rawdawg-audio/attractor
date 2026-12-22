@@ -249,3 +249,12 @@ The first full run (commit `3304878`) killed 212 of 221. Six of its nine survivo
 scope across two channels, CC121 centring the bend, the bend glide and the Output glide measured part way, idle only
 after the decimator has drained, and the collapsed warm-table check. Each got a test (and the last a small source
 change so the check can be reached); all six are killed in the run above.
+
+## After the code review (commit `7ac7732`)
+
+The review's fixes changed five mutation sites and added behaviours of their own, so the list now has 226 entries
+(`python3 scripts/mutation_check.py --check`: all patterns found exactly once). The ten changed or new mutants were
+run alone in a private clone of that commit, each KILLED: `admission-range`, `admission-edge-rejected`,
+`flush-notes`, `flush-ignored`, `flush-uncounted`, `tail-tombstone`, `telemetry-gap-unmarked`,
+`editor-gap-ignored`, `vst3-no-release`, `vst3-skipped-uncounted`. The table above is the full run before these
+changes; a full run of all 226 on the final commit has not been done.
