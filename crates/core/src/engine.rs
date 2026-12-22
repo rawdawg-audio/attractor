@@ -623,6 +623,20 @@ impl Engine {
         ProcessStatus { silent: self.block_silent, rejected: false, idle: self.is_idle() }
     }
 
+    /// The editor's panic button: every voice and residual ends at once
+    /// (and is reported as ended), pedals are lifted, bends return to
+    /// centre and note ownership is forgotten. The patch and the smoothers
+    /// are untouched; the decimator's history drains normally.
+    pub fn panic(&mut self) {
+        self.bank.panic();
+        for c in 0..CHANNELS {
+            if self.bend_target[c] != 0.0 || self.bend[c] != 0.0 {
+                self.bend_target[c] = 0.0;
+                self.bend_moving |= 1 << c;
+            }
+        }
+    }
+
     /// Fails closed on a refused call.
     fn reject(&mut self) {
         self.rejected_calls = self.rejected_calls.saturating_add(1);

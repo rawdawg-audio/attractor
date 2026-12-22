@@ -24,6 +24,7 @@ rustc-ice-*.txt
 #.idea/
 
 # Attractor build outputs
+/target-*/
 /dist/
 /artifacts/
 # Isolated copies made by coding agents
