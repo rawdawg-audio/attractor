@@ -97,6 +97,12 @@ mod imp {
         pub fn pump_os(&self) {
             let _ = self.conn.flush();
         }
+
+        /// Messages the host's loop has dispatched: none on X11, where the
+        /// editor has its own connection and nothing arrives through the host.
+        pub fn messages_dispatched(&self) -> u64 {
+            0
+        }
     }
 
     impl Drop for HostWindow {
@@ -120,7 +126,13 @@ mod imp {
 
     pub struct HostWindow {
         hwnd: HWND,
+        dispatched: std::cell::Cell<u64>,
     }
+
+    /// Most messages one call of `pump_os` dispatches. A window that asks to
+    /// be painted without pause would otherwise keep the loop from ever
+    /// returning, and a wait from ever timing out.
+    const PUMP_LIMIT: u32 = 2_000;
 
     unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         // SAFETY: forwarding the unchanged arguments of a window procedure.
@@ -162,7 +174,7 @@ mod imp {
                 ShowWindow(hwnd, SW_SHOWNOACTIVATE);
                 hwnd
             };
-            Some(HostWindow { hwnd })
+            Some(HostWindow { hwnd, dispatched: std::cell::Cell::new(0) })
         }
 
         /// Native handle: the `HWND`.
@@ -221,15 +233,24 @@ mod imp {
         }
 
         /// The host's message loop: the embedded editor is driven by it.
+        /// Returns when the queue is empty or after `PUMP_LIMIT` messages.
         pub fn pump_os(&self) {
             // SAFETY: standard message pump on the thread that owns the windows.
             unsafe {
                 let mut msg: MSG = std::mem::zeroed();
-                while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+                let mut n = 0;
+                while n < PUMP_LIMIT && PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
                     TranslateMessage(&msg);
                     DispatchMessageW(&msg);
+                    n += 1;
                 }
+                self.dispatched.set(self.dispatched.get() + u64::from(n));
             }
+        }
+
+        /// Messages the host's loop has dispatched so far.
+        pub fn messages_dispatched(&self) -> u64 {
+            self.dispatched.get()
         }
 
         pub fn as_ptr(&self) -> *mut c_void {
@@ -264,7 +285,30 @@ impl HostWindow {
             std::thread::sleep(Duration::from_millis(15));
         }
     }
+
+    /// Makes the host window smaller than the editor inside it for `time`,
+    /// as a host does that cannot or will not give the editor the room it
+    /// asked for, runs the host's loop meanwhile, and returns how many
+    /// messages the loop had to dispatch. The size is restored afterwards.
+    ///
+    /// On Windows an editor that leaves part of its window invalid is asked
+    /// to paint without pause while it is clipped (hundreds of thousands of
+    /// messages a second, and no timer message, so it never draws again);
+    /// an editor that behaves gets its timer and paint messages, a few
+    /// hundred a second at most.
+    pub fn clip_child_for(&self, time: Duration, small: (u16, u16), restore: (u16, u16), pump: impl FnMut()) -> u64 {
+        self.resize(small.0, small.1);
+        let before = self.messages_dispatched();
+        self.wait(time, pump, |_| false);
+        let dispatched = self.messages_dispatched() - before;
+        self.resize(restore.0, restore.1);
+        dispatched
+    }
 }
+
+/// Most messages the host's loop may dispatch in [`HostWindow::clip_child_for`]
+/// per second of clipping before the editor counts as flooding it.
+pub const CLIPPED_MESSAGES_PER_SECOND: u64 = 3_000;
 
 /// Fails the test process if a test stops making progress.
 ///

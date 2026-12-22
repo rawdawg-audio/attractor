@@ -106,6 +106,9 @@ struct App {
     #[cfg(target_os = "linux")]
     loaded_before: Vec<std::ffi::CString>,
     frames: u32,
+    /// Dropped last, after `drop` below has run and the port has been
+    /// released: that is how [`EditorWindow`] learns the editor is gone.
+    _gone: std::sync::mpsc::Sender<()>,
 }
 
 impl Drop for App {
@@ -117,6 +120,9 @@ impl Drop for App {
     }
 }
 
+/// Longest that closing the window waits for the editor to be gone.
+const CLOSE_WAIT: Duration = Duration::from_secs(2);
+
 impl egui_baseview::App for App {
     fn build(&mut self, _ctx: egui::Context, _frame: &mut egui_baseview::Frame) -> Result<(), HandlerError> {
         // The GL context exists now: keep whatever it loaded.
@@ -126,6 +132,8 @@ impl egui_baseview::App for App {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut egui_baseview::Frame) {
+        #[cfg(target_os = "windows")]
+        paint::validate_whole_window(_frame);
         // Drivers may load more while the first frames are painted (the
         // painting happens after this function returns, so a bracket runs
         // from the start of one frame to the start of the next). Only the
@@ -227,10 +235,54 @@ mod pin {
     }
 }
 
+/// Ending the paint request for the whole window (Windows).
+///
+/// When the host's window is smaller than the editor, or otherwise clips it,
+/// Windows reports only the visible part of the invalid area
+/// (`GetUpdateRect`). The window toolkit validates exactly the rectangle it
+/// was told about after drawing, so the clipped part stays invalid for ever:
+/// Windows then delivers `WM_PAINT` without pause, each with an empty
+/// rectangle that the toolkit neither draws nor validates. Paint requests
+/// come before timers, so the timer that drives the editor's frames never
+/// fires again: the editor freezes and the host's message loop spins on one
+/// core (measured with a parent 200 px narrower than its child: 214 817
+/// paint messages and no timer message in a second; found by CI, whose
+/// 1024 px screen is narrower than the embedding test's window).
+///
+/// The cure is to validate the whole window, clipped part included, in
+/// every frame. Every paint request with something visible to draw runs a
+/// frame, so nothing is left over to ask again; the toolkit's own
+/// validation afterwards finds nothing to do. Growing or moving the editor
+/// inside the clipped area, shrinking the parent, hiding and showing, and a
+/// redraw of the parent with its children were measured not to start the
+/// loop again (ADR 0002).
+#[cfg(target_os = "windows")]
+mod paint {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use std::ffi::c_void;
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn ValidateRect(hwnd: *mut c_void, rect: *const c_void) -> i32;
+    }
+
+    pub fn validate_whole_window(frame: &egui_baseview::Frame) {
+        let Ok(handle) = frame.baseview_window().window_handle() else { return };
+        let RawWindowHandle::Win32(win) = handle.as_raw() else { return };
+        // SAFETY: the handle is the editor's own window, alive for as long
+        // as it draws frames, and this runs on the thread that owns it; a
+        // null rectangle validates the entire client area. Nothing is
+        // written through either pointer.
+        unsafe { ValidateRect(win.hwnd.get() as *mut c_void, std::ptr::null()) };
+    }
+}
+
 /// An open editor window. Not `Send`: it lives on the thread that opened it
 /// (the host's main thread).
 pub struct EditorWindow {
     window: Option<Window>,
+    /// Disconnects when the editor (`App`) has been dropped.
+    gone: std::sync::mpsc::Receiver<()>,
 }
 
 impl EditorWindow {
@@ -262,18 +314,20 @@ impl EditorWindow {
             host = host.with_main_thread(MainThread(f));
         }
         host = host.with_callbacks(Callbacks { resize: hooks.request_resize, destroyed: hooks.destroyed });
+        let (gone_tx, gone) = std::sync::mpsc::channel();
         let app = App {
             ui: EditorUi::new(),
             port,
             #[cfg(target_os = "linux")]
             loaded_before,
             frames: 0,
+            _gone: gone_tx,
         };
         let window = EguiWindow::create_with_host(settings, app, Some(host)).map_err(|e| e.to_string())?;
         if visible {
             window.show().map_err(|e| e.to_string())?;
         }
-        Ok(EditorWindow { window: Some(window) })
+        Ok(EditorWindow { window: Some(window), gone })
     }
 
     fn win(&self) -> Option<&Window> {
@@ -320,18 +374,35 @@ impl EditorWindow {
         }
     }
 
-    /// Closes the window and releases every resource tied to it.
+    /// Closes the window and releases every resource tied to it. When this
+    /// returns the editor has ended an open gesture, made its last
+    /// [`HostPort::frame_done`] call and released the port (or
+    /// [`CLOSE_WAIT`] has passed).
     pub fn close(mut self) {
+        self.shut();
+    }
+
+    /// On X11 the editor lives on a thread of its own, and the toolkit's
+    /// close does not always wait for it: it sends that thread a last
+    /// request after telling it to stop, and when the thread stops first the
+    /// request fails and the join is skipped. The editor is then dropped a
+    /// moment after the close returned. An adapter that took the close as
+    /// complete has by then switched its host calls back to its own thread,
+    /// and the editor's last act (ending a held gesture) reached the host
+    /// from the editor's thread: CI caught exactly that. So the close waits
+    /// here until the editor itself says it is gone. The wait is bounded, so
+    /// an editor thread that is stuck cannot hold the host's thread with it.
+    fn shut(&mut self) {
         if let Some(w) = self.window.take() {
             w.close();
+            // Nothing is ever sent: the wait ends when the sender is dropped.
+            let _ = self.gone.recv_timeout(CLOSE_WAIT);
         }
     }
 }
 
 impl Drop for EditorWindow {
     fn drop(&mut self) {
-        if let Some(w) = self.window.take() {
-            w.close();
-        }
+        self.shut();
     }
 }

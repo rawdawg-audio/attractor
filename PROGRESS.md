@@ -4,8 +4,8 @@ Facts only: state, exact commands with exit statuses, open gates, blockers, next
 The plugin is **not release-ready**: mandatory gates are open (see "Open gates").
 
 Branch `impl/attractor-v0.1`, pushed on the owner's instruction (2026-12-22) and open as pull request
-<https://github.com/rawdawg-audio/attractor/pull/1> against `main`. No tag, no release; CI has not passed yet (see
-"CI on the pull request"). Development machine: 12th Gen
+<https://github.com/rawdawg-audio/attractor/pull/1> against `main`. No tag, no release; CI has not passed yet: two runs failed, the causes are fixed
+and reproduced locally, the fixes have not been through CI (see "CI on the pull request"). Development machine: 12th Gen
 Intel Core i7-12650H, WSL2 (Linux 5.15.167.4-microsoft-standard-WSL2) on Windows 11, Rust 1.99.0, WSLg display
 (`DISPLAY=:0`, software OpenGL), no sound card, shared with other workloads.
 
@@ -21,7 +21,7 @@ Intel Core i7-12650H, WSL2 (Linux 5.15.167.4-microsoft-standard-WSL2) on Windows
 
 | # | Slice | State |
 |---|---|---|
-| 1 | Baseline, ADRs 0001–0005, plan, CI and release files, scripts | done; CI has run once on the pull request and failed (below); the Release workflow has never run |
+| 1 | Baseline, ADRs 0001–0005, plan, CI and release files, scripts | done; CI has run twice to completion or cancellation on the pull request and failed (below); the Release workflow has never run |
 | 2 | AT-01 dynamics and oracle | done |
 | 3 | AT-02/03 engine | done; engine equals the independent oracle to 2e-8 |
 | 4 | AT-04/05/06 voices, events, real time | done |
@@ -33,7 +33,7 @@ Intel Core i7-12650H, WSL2 (Linux 5.15.167.4-microsoft-standard-WSL2) on Windows
 
 The gate table is `docs/verification/README.md`; measured numbers are in `docs/verification/acceptance.md`.
 
-## Last gate runs (2026-12-22, this machine; tests and packages at `7ac7732`, the listening set at `180efde`, benchmark and soak at `1146f5d`)
+## Last gate runs (2026-12-22, this machine; format, clippy, tests, release build, packages, ABI smoke, release-script tests and licence audit on the tree of the CI-fix commit; the listening set at `180efde`, benchmark and soak at `1146f5d`)
 
 | Command | Exit | Result |
 |---|---:|---|
@@ -41,7 +41,8 @@ The gate table is `docs/verification/README.md`; measured numbers are in `docs/v
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` (and `--target x86_64-pc-windows-gnu`) | 0 | clean |
 | `AT_REQUIRE_DISPLAY=1 DISPLAY=:0 LIBGL_ALWAYS_SOFTWARE=1 cargo test --workspace --locked --no-fail-fast` | 0 | **235 passed, 0 failed** in 18 targets (`docs/verification/logs/cargo-test-linux.txt`) |
 | `AT_REQUIRE_DISPLAY=1 xvfb-run -a cargo test …` | not run | `xvfb-run` is not installed; the WSLg display was used |
-| `scripts/windows_gnu_tests.sh` | 0 | 235 passed in 19 Windows (gnu build) executables, re-run with the embedding tests' watchdog in place |
+| `scripts/windows_gnu_tests.sh` | 0 | 235 passed in 19 Windows (gnu build) executables, with the paint-flood fix and the clipped-editor stage |
+| `taskset -c 0 <at10_vst3_gui>` ×16 and `taskset -c 0 <at09_clap_gui>` ×4 (the embedding tests on one CPU core) | 0 | all pass; before the fix 4 of 8 runs of `at10_vst3_gui` failed this way |
 | `cargo build --workspace --release --locked` | 0 | |
 | `cargo xtask render --preset "Spiral Bass" --input chord --seconds 12 --out artifacts/spiral.wav` | 0 | |
 | `cargo xtask listen --out artifacts/listening --manifest docs/verification/listening-manifest.md` | 0 | 64 files, 0 faults, 0 protection frames, 0 rate-limited blocks |
@@ -50,55 +51,68 @@ The gate table is `docs/verification/README.md`; measured numbers are in `docs/v
 | `cargo xtask package` (and `--target x86_64-pc-windows-gnu`) | 0 | packages below |
 | `cargo xtask abi-smoke --package dist/attractor-0.1.0-linux-x86_64 --expect-version 0.1.0` | 0 | passed; with `--expect-version 9.9.9`: exit 3 |
 | `xtask.exe abi-smoke --package dist/attractor-0.1.0-windows-x86_64 --expect-version 0.1.0` (on Windows, gnu build) | 0 | passed |
-| `python3 scripts/test_release_scripts.py` | 0 | 42 tests |
+| `python3 scripts/test_release_scripts.py --package` | 0 | 45 tests |
 | `python3 scripts/mutation_check.py --shard K/6` in six private clones of `f4f9178`, merged | 1 | 221 mutants, **218 killed**, 3 survive and are analysed as equivalent or unreachable (`docs/verification/mutation.md`); the first run had found six real test gaps, all closed |
 | `cargo deny check licenses sources` | 0 | `docs/verification/logs/license-audit.txt` |
 
 ## Local packages (unsigned, not released; `dist/` is not committed)
 
-Built from commit `7ac7732` (after the code-review fixes; these replace the earlier packages):
+Built on 2026-12-22 from the tree of the CI-fix commit (these replace the earlier packages; the editor and the VST3
+adapter changed):
 
 ```
 dist/attractor-0.1.0-linux-x86_64
-355ad4375dfde272c86fef63344e756b730c042fda230cf09bdee01099621d4d  Attractor.clap
-80a7acde15c6b0bcec3677c60d914524782209e063fe7f2de870cfc7de8f3f79  Attractor.vst3/Contents/x86_64-linux/Attractor.so
-abca748ce176cae5c104d07567b64d15912d8ef7bfc84f8ea1ff6699d463c233  INSTALL.txt
+c3710a689f2022da19f28b908e943cc97f4756582de7545322ca5560d220adff  Attractor.clap
+03e666ff63472b2a12869cdde5a4ba1d7768a067bcb68785fe5fc521b8db6faa  Attractor.vst3/Contents/x86_64-linux/Attractor.so
 8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef  LICENSE
 7d61efc21d05f360ce0216af477c7a9e8c38cd2af468d1d0bb28ca127c7f4cf8  THIRD-PARTY-NOTICES.md
 
 dist/attractor-0.1.0-windows-x86_64   (Windows gnu build, not MSVC)
-7ac268b98e6cccf596b90c0f04c2097af614cb6df9304e5c8b7558d5a6b65fcc  Attractor.clap
-478f7f07d61abc1224845b19afbac518ae445e754724de26db6b064b613fd7a8  Attractor.vst3/Contents/x86_64-win/Attractor.vst3
-(INSTALL.txt, LICENSE, THIRD-PARTY-NOTICES.md as above)
+0dd30fb71f7f387325718973a866acac89b2632ddad70e6d71d9ed39980fcda1  Attractor.clap
+97bc64f2f3446b0f9e3b32ab37441301e3601865aa25484ca822ce71cd4d4e39  Attractor.vst3/Contents/x86_64-win/Attractor.vst3
+(INSTALL.txt, LICENSE, THIRD-PARTY-NOTICES.md alongside)
 ```
-
-Both were smoke-tested with `abi-smoke` after this build (exit 0).
 
 ## CI on the pull request
 
-Run 51036508363 (commit `5d5493c`), the first execution of the CI workflow anywhere:
+| Run | Commit | Licence audit | Ubuntu 22.04 | Windows 2022 (MSVC) |
+|---|---|---|---|---|
+| 51036508363 | `5d5493c` | PASS | FAIL: one test, `at09_clap_editor_path::editor_threads_and_restores_running_concurrently_stay_consistent`; later steps did not run | the same test failed; then `at09_clap_gui` did not return and the run was cancelled after about 28 minutes |
+| 51042066935 | `8210792` | | cancelled by the next push | cancelled by the next push |
+| 51043961495 | `fbd9c3a` | PASS | FAIL: 234 of 235 tests passed; `at10_vst3_gui`: "the host's handler was called from another thread … `end 102 OFF-THREAD`"; later steps did not run | FAIL: every target passed except `at09_clap_gui` and `at10_vst3_gui`, both ended by the watchdog in "wait for the child window"; later steps did not run |
 
-| Job | Result |
-|---|---|
-| Licence audit | PASS |
-| Ubuntu 22.04 | FAIL in one test, `at09_clap_editor_path::editor_threads_and_restores_running_concurrently_stay_consistent` ("the editor thread really ran (64 gestures)"). Every other test target passed, the embedding tests under Xvfb included. The steps after the tests (release build, package, ABI smoke, release-script tests) did not run. |
-| Windows 2022 (MSVC) | Format, clippy and the test build passed. The same concurrency test failed. Then `at09_clap_gui` **did not return** ("has been running for over 60 seconds") on Mesa llvmpipe until the run was cancelled after about 28 minutes; `at10_vst3_gui` and everything after it did not run. |
+Four causes, all fixed in the tree; **none of the fixes has been through CI yet**:
 
-* The concurrency test was a test defect: it ran a fixed 3 000 audio blocks, which on a runner with few cores can
-  finish before the editor thread is scheduled. Reproduced here with `taskset -c 0`, fixed in `8210792` (the test
-  now runs until the editor thread has made 500 gestures, bounded at 2 000 000 blocks).
-* The Windows hang is **not diagnosed**. It does not occur in the MinGW build on this machine's GPU driver
-  (`scripts/windows_gnu_tests.sh`, exit 0). Mandelbrot's CI passes on the same runner image with the identical Mesa
-  step; the embedding test, the test host window and `crates/editor/src/window.rs` differ from Mandelbrot's only
-  in sizes and names, so the cause is in what differs (the editor's content, the adapter, or the build). Both
-  embedding tests now carry a watchdog (`test-support/host_window.rs`, `Watchdog`): when a stage does not finish
-  in 90 s (CLAP) or 120 s (VST3) the process prints the stages it went through on the real standard error, on
-  Windows asks the SDK's console debugger (`cdb.exe`, if installed) for every thread's stack, and exits 101. The
-  watchdog was checked by giving it a 20 ms limit: exit 101 with the stage list. The next CI run will therefore
-  fail within minutes and name the call that blocks; it will not be green on Windows until that call is fixed.
-* Seen in the MSVC log of `at09_clap_abi` (tests passed): `[CLAP_PLUGIN_ERROR] an error occurred when formatting
-  an argument` where Linux prints the plugin's message. Not investigated.
-* A run on `8210792` was started by the push; its result is not known here.
+1. **Concurrency test (test defect).** It ran a fixed 3 000 audio blocks, which on a runner with few cores can
+   finish before the editor thread is scheduled. Reproduced with `taskset -c 0`, fixed in `8210792`; it passed on
+   both systems in the third run.
+2. **Windows: a clipped editor floods the host's message loop (product defect, in how the editor uses baseview).**
+   The runner's screen is 1024 px wide, the test's host window 1056, so the editor was clipped by its parent. The
+   debugger stacks the watchdog printed showed the test thread cycling through `PeekMessage`/`DispatchMessage`
+   with no drawing. Cause and measurement in ADR 0002 (failure model): baseview validates only the visible
+   rectangle, the clipped rest stays invalid, Windows sends paint requests without pause and the frame timer
+   starves. In a real host: a frozen editor and a spinning message loop whenever the host's window is smaller
+   than the editor. Fixed in `crates/editor/src/window.rs` (the whole window is validated in every frame);
+   reproduced on this machine without Mesa, and both embedding tests now clip the editor on purpose.
+3. **X11: a held gesture ended from the editor's thread (product defect, in the VST3 adapter's assumption about
+   baseview).** Closing the window does not always wait for the editor's thread (ADR 0002). Fixed in
+   `EditorWindow::close` (waits until the editor is gone, at most 2 s) and in the VST3 port (who calls the host is
+   fixed per editor). Reproduced with `taskset -c 0`; CI now runs the embedding tests a second time on one core.
+4. **A test host pump that could not time out (test defect).** `HostWindow::pump_os` drained the Windows message
+   queue until empty, so a flood kept every "bounded" wait from ending. It now dispatches at most 2 000 messages
+   per call and counts them.
+
+Also: the line `[CLAP_PLUGIN_ERROR] an error occurred when formatting an argument` (14 times in `at09_clap_abi`, on
+every platform, here too) is clack logging `std::fmt::Error`, the only refusal its `value_to_text` signature allows;
+the test asks for unknown parameters and non-finite values on purpose. Not a defect. An earlier note here said it
+was specific to MSVC; that was wrong.
+
+Mandelbrot uses the same baseview version and the same window code, so both product defects are latent there too
+(its test window fits the runner's screen, and its CI has not lost the X11 race). Its repository was not touched;
+this is for the owner to know. Neither defect has been reported to baseview's authors.
+
+The session could not bind the pull request in the app (`bind_pr` could not read it), so CI is not watched from
+here: results reach this file when the owner relays them.
 
 ## Open gates (the plugin is not release-ready while any of these is open)
 
@@ -107,7 +121,7 @@ Run 51036508363 (commit `5d5493c`), the first execution of the CI workflow anywh
 | AT-15 listening; the listening parts of AT-03 and AT-11 | OPEN: the owner's remarks so far (2026-12-22): "they seem fine", then "edge of order is unadible" (fixed), then "Both audible" for the redesigned Edge of Order and Labyrinth; `docs/verification/listening-review.md`. The checklist and an explicit sign-off are outstanding; nothing was heard in a host |
 | AT-06 timing on dedicated hardware | NOT RUN: only shared-machine indications exist |
 | AT-09 / AT-10 validators | NOT RUN: `clap-validator`, `pluginval`, Steinberg `validator` are not on the machine; running downloaded binaries needs the owner's approval. Commands in `docs/verification/hosts-and-validators.md` |
-| AT-13 Windows MSVC, Ubuntu under Xvfb, CI and Release workflows, signing | OPEN: CI ran once and failed (see "CI on the pull request"): Ubuntu passed everything but one test whose defect is fixed; Windows MSVC hangs in `at09_clap_gui` on software OpenGL, undiagnosed. Release workflow and signing NOT RUN |
+| AT-13 Windows MSVC, Ubuntu under Xvfb, CI and Release workflows, signing | OPEN: CI failed in both completed runs (see "CI on the pull request"); the causes are fixed and reproduced locally, the fixes have not run in CI. The CI steps after the tests (release build, package, ABI smoke, package expectations) have never run there. Release workflow and signing NOT RUN |
 | AT-14 | PARTIAL: rawDAWg `15e35b3` (unmodified, isolated, built in a scratch clone) ran the journey in both formats, 16 machine-checked results PASS each (`docs/verification/rawdawg.md`). BLOCKED there: the live trajectory and scope (the null audio device runs faster than real time). NOT RUN: hearing, bend/sustain, live MIDI, automation clips, Windows, any other host |
 | AT-12 adapters under a 30-minute soak | NOT RUN: the soak drives the engine; the adapters have ABI tests, not a long run |
 
@@ -118,8 +132,10 @@ Run 51036508363 (commit `5d5493c`), the first execution of the CI workflow anywh
   and tested on the A-weighted level (`xtask` test `every_preset_is_audible_and_levels_are_balanced_as_heard`), and
   the listening set was regenerated. The owner then confirmed both audible. Orbit at low Rate on low keys remains
   largely infrasonic by the TDD's time scales; the user guide says so.
-* **Windows MSVC on software OpenGL: `at09_clap_gui` does not return** on GitHub's runner (see "CI on the pull
-  request"). Whether this is the test, Mesa, or the editor is not known yet.
+* **Two defects at the boundary with the window toolkit**, found by CI and fixed (see "CI on the pull request" and
+  ADR 0002): the paint flood of a clipped editor on Windows, and the editor outliving its window's close on X11.
+  One consequence is not curable in the plugin and is an accepted limitation (ADR 0002, 18): when baseview skips
+  its join, the editor's thread is still releasing its window for a moment after the close returns.
 * No test fails on this machine. The earlier flake in `at10_vst3_gui` was a test defect (a covered window on the shared
   desktop) and is fixed.
 * The benchmark depends on what else runs on this machine (see acceptance.md, AT-06).
@@ -143,18 +159,20 @@ Run 51036508363 (commit `5d5493c`), the first execution of the CI workflow anywh
    Lorenz not pitched; `docs/verification/acceptance.md`). Accept, or amend the time scales `P`.
 3. Vendor `leo-aa88`, CLAP ID `com.leo-aa88.attractor`, the two VST3 class IDs (ADR 0001), licence expression
    `AGPL-3.0-or-later`, signing and publisher identity.
-4. Whether validators may be downloaded and run. (The push was authorized on 2026-12-22.) Whether the pinned Mesa
-   build CI uses may be downloaded and run on this machine to reproduce the Windows hang locally.
+4. Whether validators may be downloaded and run. (The push was authorized on 2026-12-22. Running Mesa locally
+   turned out not to be needed: the owner said to wait for CI, and its watchdog output was enough.)
 5. The CLAP `NOTE_END` rule (sent for CLAP-dialect notes only; ADR 0005) rests on the upstream header's wording as
    remembered; confirm against `clap/events.h`.
+6. Whether to report the two baseview defects upstream (the `WM_PAINT` handler that validates only the visible
+   rectangle; the X11 close that skips its join), and whether Mandelbrot should get the same two fixes.
 
 ## Next action
 
 1. Owner: listen to `artifacts/listening/` (`cargo xtask listen --out artifacts/listening`) and decide the items
    above; approve or refuse validators and a push.
-2. Read the next CI run on the pull request: the Windows job's watchdog output names the stage (and, with `cdb`,
-   the stacks) where `at09_clap_gui` blocks. Fix that, get both jobs green, then the Release workflow as a dry
-   run if the owner asks for it.
+2. Read the next CI run on the pull request (the first with the fixes). The steps after the tests have never
+   run in CI, so expect to learn something there too. When both jobs are green: the Release workflow as a dry run
+   if the owner asks for it.
 3. Re-run the rawDAWg journey (`python3 scripts/rawdawg_journey.py`) on the fixed editor and the full mutation
    check on the final commit.
 4. A dedicated-hardware benchmark and, if a sound card is available, a real-time device run.

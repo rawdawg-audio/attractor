@@ -77,6 +77,28 @@ Each failure is bounded, counted and visible; none is hidden by normalization.
   the plot shows a gap. The audio thread never waits.
 * **A host that destroys the parent window, closes during a drag, or opens and closes repeatedly:** the open gesture
   is ended, the window is released, GL libraries stay pinned (Linux).
+* **A host window that clips the editor** (smaller than the editor, a small screen, a host that does not grow).
+  The editor keeps its size and is drawn clipped. On Windows this needs care that the window toolkit does not take
+  (baseview 0.4.2, `platform/win/window.rs`, `WM_PAINT`): Windows reports only the visible part of the invalid
+  area, the toolkit validates exactly that rectangle after drawing, and the clipped part stays invalid for ever.
+  Windows then sends `WM_PAINT` without pause, each with an empty rectangle that the toolkit neither draws nor
+  validates, and because paint requests come before timers the frame timer never fires again: the editor freezes
+  and the host's message loop spins. Measured with a standalone Win32 program
+  (`docs/verification/repro/win32_paint_loop.rs`, a parent 200 px narrower than its child): 214 817 paint messages
+  and no timer message in one second; with the whole window validated after each draw, 59 paints and 58 timers.
+  The editor therefore validates its whole window in every frame (`crates/editor/src/window.rs`, `paint`).
+  Growing or moving the child inside the clipped area, shrinking the parent, hiding and showing, and a redraw of
+  the parent with its children were measured not to restart the loop; a child wholly outside its parent receives
+  no paint message at all. Both embedding tests clip the editor and bound the messages the host has to dispatch.
+* **Closing the editor while its thread is still busy (X11).** The editor's last acts (ending a held gesture, its
+  final `HostPort::frame_done`) run on the editor's thread when the window closes. The toolkit's close does not
+  always wait for that thread (baseview 0.4.2, `platform/x11/window_thread.rs`: after the stop signal it sends
+  the thread one more request, and when the thread has already left its loop the request fails and the join is
+  skipped). `EditorWindow::close` therefore waits until the editor has been dropped, for at most 2 s, and the VST3
+  port's rule for who calls the host (a run-loop timer on the UI thread, or the port after each frame) is fixed
+  when the editor opens and never changes for that editor. Without the wait, the end of a gesture held while the
+  view was removed reached the host from the editor's thread, or not at all (CI found it; reproduced here on one
+  CPU core: 4 failures in 8 runs before, 16 passes in 16 after, 9 failures in 10 with the wait removed).
 
 ## Accepted limitations (documented, not hidden)
 
@@ -117,6 +139,11 @@ Each failure is bounded, counted and visible; none is hidden by normalization.
     abort the process.
 17. **Performance numbers** come from one disclosed machine; no audio-device xrun measurement is possible in the
     development environment (WSL2, no sound card).
+18. **The editor's thread may outlive the close by a moment (X11).** When the toolkit skips its join (failure
+    model, "Closing the editor"), the thread is still releasing its window and GL context when
+    `EditorWindow::close` returns; the editor itself is gone by then (or 2 s have passed). A host that unloads the
+    plugin library in that instant would pull code from under a running thread. Not observed; the cure belongs in
+    the toolkit (join unconditionally), and nothing in the plugin can force it.
 
 ## Verification layers
 

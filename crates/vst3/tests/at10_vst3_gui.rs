@@ -561,6 +561,18 @@ fn view_embeds_resizes_and_tears_down_in_a_native_parent() {
             assert_ne!(view.onSize(&mut empty), kResultOk, "an empty rectangle is not a size");
 
             host.wait(Duration::from_millis(300), &pump, |_| false);
+            // A host window smaller than the view (a small screen, a host that does not grow): the
+            // editor is clipped, keeps its size, and must not flood the host's message loop. Not in
+            // the round that holds a control with the pointer.
+            if round > 0 {
+                dog.stage(format!("round {round}: host window smaller than the view"));
+                let flood = host.clip_child_for(Duration::from_millis(600), (640, 400), BIGGER, &pump);
+                assert!(
+                    flood < host_window::CLIPPED_MESSAGES_PER_SECOND * 6 / 10,
+                    "round {round}: the clipped editor made the host dispatch {flood} messages in 0.6 s"
+                );
+                assert_eq!(host.child_size(), Some((BIGGER.0 as u32, BIGGER.1 as u32)), "round {round}: clipping changed the view's size");
+            }
             dog.stage(format!("round {round}: removed"));
             assert_eq!(view.removed(), kResultOk);
             dog.stage(format!("round {round}: after removed, wait for the child window to go"));

@@ -19,16 +19,34 @@ library has its own allocator).
 |---|---:|---|
 | `at09_clap_abi` | 18 | `clap_entry`, factory, descriptor; ports and dialects; all 14 parameters with flags and text; lifecycle; audio **bit-identical to the engine** at 44.1, 48 and 96 kHz over several block partitions, single frames and blocks longer than announced; latency 16; tail; `NOTE_END` including steals, chokes and IDs; sleep and wake; zero-frame flush; state round trip and rejection; a load into a playing instance; rejected calls (order, range, 4097 events) publish nothing; malformed and unknown events; no allocation or free in process, flush and reset; two instances |
 | `at09_clap_editor_path` | 15 | editor gestures reach the engine and the host exactly once; edits against restore generations; a full or refusing host queue; the panic request through the real callback |
-| `at09_clap_gui` | 1 | the editor embedded in a real X11 (or Win32) parent: create, show, hide, resize, destroy, reopen, a late main-thread callback after destroy |
+| `at09_clap_gui` | 1 | the editor embedded in a real X11 (or Win32) parent: create, show, hide, resize, a host window smaller than the editor (the editor keeps its size and the host's loop is not flooded), destroy, reopen, a late main-thread callback after destroy |
 | `at10_vst3_abi` | 18 | `GetPluginFactory`, both class IDs in both byte layouts; bus layout and rejected arrangements; 32-bit only; parameters and the 80 hidden controller parameters; `IMidiMapping`; lifecycle; audio **bit-identical to the engine** at 44.1, 48 and 96 kHz over 13 partitions and single samples; the tie order (parameters, controllers, notes); zero-sample flush; component and controller state, generation order; latency 16, tail, silence flags; rejected calls; no allocation in process; two instances |
-| `at10_vst3_gui` | 1 | `IPlugView` in a real parent with a host run loop: attach, resize, three rounds, a control held with **real pointer input** (XTEST) while the view is removed: one begin, performs, one end, all on the host's UI thread; teardown with a timer pending |
+| `at10_vst3_gui` | 1 | `IPlugView` in a real parent with a host run loop: attach, resize, three rounds, a control held with **real pointer input** (XTEST) while the view is removed: one begin, performs, one end, all on the host's UI thread; a host window smaller than the view; teardown with a timer pending |
 
 | Run | Result | Log |
 |---|---|---|
 | Linux, whole workspace, `AT_REQUIRE_DISPLAY=1` | **232 passed, 0 failed** in 18 test targets (logged run; tests added later pass too) | [logs/gates-linux.txt](logs/gates-linux.txt) |
-| Windows (gnu build), whole workspace | **232 passed, 0 failed** in 19 executables, inventory complete, both Win32 embedding tests included | [logs/cargo-test-windows-gnu.txt](logs/cargo-test-windows-gnu.txt) |
-| Windows (MSVC) | NOT RUN | the CI workflow's Windows job |
-| Ubuntu 22.04 under Xvfb | NOT RUN (`xvfb-run` is not installed here) | `AT_REQUIRE_DISPLAY=1 xvfb-run -a cargo test --workspace --locked --no-fail-fast` |
+| Windows (gnu build), whole workspace, after the two fixes above | **235 passed, 0 failed** in 19 executables (`scripts/windows_gnu_tests.sh`, exit 0; not logged to a file) | |
+| Windows (gnu build), whole workspace, earlier logged run | **232 passed, 0 failed** in 19 executables, inventory complete, both Win32 embedding tests included | [logs/cargo-test-windows-gnu.txt](logs/cargo-test-windows-gnu.txt) |
+| Windows (MSVC), CI run 51043961495 at `fbd9c3a` | **FAILED**: every target passed except `at09_clap_gui` and `at10_vst3_gui`, which the watchdog ended in "wait for the child window" (the paint flood above). Not yet re-run with the fix | the CI workflow's Windows job |
+| Ubuntu 22.04 under Xvfb, same CI run | **FAILED**: 234 of 235 passed; `at10_vst3_gui` failed on the off-thread gesture end above. Not yet re-run with the fix | the CI workflow's Ubuntu job |
+
+**Two defects found by the first CI runs (2026-12-22), both in how the editor meets its window toolkit, both
+fixed and reproduced on this machine** (ADR 0002, failure model):
+
+* Windows: a host window smaller than the editor sent the message loop into an endless stream of paint requests
+  (`at09_clap_gui` and `at10_vst3_gui` never returned on the runner, whose screen is narrower than the test
+  window). Reproduced here by making the test's host window 200 px narrower, and in a standalone Win32 program
+  ([repro/win32_paint_loop.rs](repro/win32_paint_loop.rs)). Mutation: with the fix removed both Windows embedding
+  tests fail; with it they pass.
+* X11: the end of a gesture held while the view was removed reached the host from the editor's thread
+  (`at10_vst3_gui` under Xvfb). Reproduced here with `taskset -c 0`: 4 failures in 8 runs before the fix, 16 passes
+  in 16 after it, 9 failures in 10 with the fix's wait removed. CI now runs the embedding tests a second time on
+  one core.
+
+Both embedding tests run under a watchdog (`test-support/host_window.rs`): a stage that does not finish in 90 s
+(CLAP) or 120 s (VST3) prints the stages reached and, on Windows with the SDK debugger installed, every thread's
+stack, and fails the process. Checked with a 20 ms limit.
 
 **A flaky test, found and fixed.** `at10_vst3_gui` failed twice in six runs before 2026-12-22 05:00. The cause was
 in the test: its search for a control gave up when another program's window covered the editor for a moment on

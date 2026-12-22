@@ -342,6 +342,18 @@ validator; commands in `docs/verification/hosts-and-validators.md`).
   driver, not in the plugin): run GUI tests and `pluginval` there with
   `LIBGL_ALWAYS_SOFTWARE=1`. Windows test executables cross-built for `x86_64-pc-windows-gnu`
   run natively through WSL interop; that is not an MSVC build.
+- **A clipped editor on Windows.** When the host's window is smaller than the editor, `baseview`'s `WM_PAINT`
+  handler leaves the clipped part invalid and Windows floods the message loop with paint requests that starve the
+  frame timer. The editor validates its whole window in every frame (`crates/editor/src/window.rs`, `paint`);
+  keep that call. GitHub's Windows runners have a 1024×768 screen, narrower than the embedding tests' window, so
+  the tests are clipped there whether they mean to be or not.
+- **Closing the editor is not synchronous on X11 by itself.** `baseview` may return from the close before the
+  editor's thread has dropped the editor. `EditorWindow::close` waits for that (bounded); an adapter must not
+  change who calls the host for an editor that is closing (the VST3 port's rule is fixed per editor). The race
+  shows on one CPU core: `taskset -c 0` on the embedding tests, which CI runs.
+- **The test host's message pump is bounded** (`test-support/host_window.rs`, `PUMP_LIMIT`) and the embedding
+  tests run under a watchdog that prints the stage and, on Windows, every thread's stack. A wait that cannot time
+  out is a job that hangs for its whole timeout.
 - **GPU-less Windows machines** (GitHub's runners) offer no usable OpenGL: the editor refuses to
   open there. CI places Mesa's software OpenGL next to the test executables for the embedding
   tests only.

@@ -648,13 +648,24 @@ class Workflows(unittest.TestCase):
             self.assertIn(check, jobs["audit"])
         self.assertIn("cancel-in-progress: true", self.ci)
         # No subset of the suite: a `cargo test` line is the whole workspace, or the build of it.
+        # The one exception is a second run, on Linux and after the whole suite, of the embedding
+        # tests on a single CPU core (the scheduling in which the editor thread's teardown raced
+        # with the host's thread): it adds to the suite and replaces nothing.
         whole = ("cargo test --workspace --locked --no-fail-fast 2>&1 | tee test.log", "cargo test --workspace --locked --no-run")
+        again = "taskset -c 0 cargo test --locked -p attractor-clap -p attractor-vst3 --test at09_clap_gui --test at10_vst3_gui"
+        seen_again = 0
         for line in self.ci.splitlines():
             command = line.strip()
             if command.startswith("#") or "cargo test" not in command:
                 continue
             command = command.removeprefix("run: ").removeprefix("xvfb-run -a ")
+            if command == again:
+                seen_again += 1
+                continue
             self.assertIn(command, whole, f"ci.yml runs a subset of the tests: `{line.strip()}`")
+        self.assertEqual(seen_again, 1, "the one-core run of the embedding tests")
+        self.assertIn(again, jobs["linux"])
+        self.assertLess(jobs["linux"].index(whole[0]), jobs["linux"].index(again), "the one-core run comes after the whole suite")
         for text in (self.ci, self.release):
             self.assertNotIn("continue-on-error", text, "a step that may fail without failing the job")
             self.assertNotRegex(text, r"attractor-0\.\d+\.\d+", "a package path with a hard-coded version")

@@ -258,3 +258,13 @@ run alone in a private clone of that commit, each KILLED: `admission-range`, `ad
 `flush-notes`, `flush-ignored`, `flush-uncounted`, `tail-tombstone`, `telemetry-gap-unmarked`,
 `editor-gap-ignored`, `vst3-no-release`, `vst3-skipped-uncounted`. The table above is the full run before these
 changes; a full run of all 226 on the final commit has not been done.
+
+## Two mutations run by hand (2026-12-22, the CI fixes)
+
+Neither can be in `scripts/mutation_check.py`: one is killed only by a Windows executable, the other only when the
+embedding test is pinned to one CPU core.
+
+| Mutation | Killed by | Result |
+|---|---|---|
+| `crates/editor/src/window.rs`: the editor does not validate its whole window in each frame | `at09_clap_gui` and `at10_vst3_gui` built for `x86_64-pc-windows-gnu` and run on Windows | KILLED (both fail; both pass unmutated) |
+| `crates/editor/src/window.rs`: closing the window does not wait for the editor to be gone | `taskset -c 0` on `at10_vst3_gui`, ten runs | KILLED in 9 of 10 runs ("the gesture held while the view was removed must be ended once"); 16 of 16 pass unmutated |

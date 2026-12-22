@@ -870,9 +870,6 @@ pub struct ControllerShared {
     /// Editor edits waiting for the UI thread to hand them to the host.
     edits: Mutex<EditBacklog>,
     link: Mutex<Option<Arc<ProcLink>>>,
-    /// `true` while a UI-thread timer drains `edits`; otherwise the port
-    /// drains them itself after each frame.
-    deferred: AtomicBool,
     window_wants_main_thread: AtomicBool,
     /// Number of state restores (`setComponentState`). Edits carry the value
     /// from when they were made; older ones are dropped at delivery.
@@ -891,7 +888,6 @@ impl ControllerShared {
             handler: Mutex::new(None),
             edits: Mutex::new(EditBacklog::new(BACKLOG_CAPACITY)),
             link: Mutex::new(None),
-            deferred: AtomicBool::new(false),
             window_wants_main_thread: AtomicBool::new(false),
             restores: AtomicU32::new(0),
             rejected: AtomicU64::new(0),
@@ -964,12 +960,19 @@ impl ControllerShared {
 /// The editor's port. `link` is the processor link as it was when the port
 /// was made (the editor opened): the telemetry rings are handed out by
 /// reference, which a lock cannot give.
-struct Port(Arc<ControllerShared>, Option<Arc<ProcLink>>);
+///
+/// The last field says who hands queued edits to the host: `true` when a
+/// UI-thread timer does (a Linux host with a run loop), `false` when the
+/// port does it itself after each frame. It is decided when the editor
+/// opens and never changes for that editor: an editor thread that is still
+/// on its way out after the view was removed must not find the rule changed
+/// and call the host itself.
+struct Port(Arc<ControllerShared>, Option<Arc<ProcLink>>, bool);
 
 impl Port {
-    fn new(shared: &Arc<ControllerShared>) -> Port {
+    fn new(shared: &Arc<ControllerShared>, deferred: bool) -> Port {
         let link = lock(&shared.link).clone();
-        Port(shared.clone(), link)
+        Port(shared.clone(), link, deferred)
     }
 
     /// The link this port was made with, while the controller is still
@@ -1031,7 +1034,7 @@ impl HostPort for Port {
         // Without one (Windows, where this is the UI thread; a Linux host
         // without `IRunLoop`) they are delivered here, after the editor has
         // finished its frame.
-        if !self.0.deferred.load(Ordering::Acquire) {
+        if !self.2 {
             self.0.drain_edits();
         }
     }
@@ -1040,7 +1043,7 @@ impl HostPort for Port {
 /// The editor port of a controller (what the editor window is given).
 #[doc(hidden)]
 pub fn editor_port(shared: &Arc<ControllerShared>) -> Arc<dyn HostPort> {
-    Arc::new(Port::new(shared))
+    Arc::new(Port::new(shared, false))
 }
 
 /// The edit controller.
@@ -1367,14 +1370,13 @@ impl View {
             // with this run loop.
             unsafe { run_loop.unregisterTimer(handler.as_ptr()) };
         }
-        self.shared.deferred.store(false, Ordering::Release);
     }
 
     fn close(&self) {
-        // The window first, the timer after: while the window closes (its
-        // thread ends an open gesture on the way out) `deferred` still says
-        // that the UI thread delivers, so nothing reaches the host from the
-        // window's thread. This thread delivers what is left, below.
+        // The window first: closing it waits until the editor is gone, and
+        // on its way out the editor's thread ends an open gesture. With a
+        // run-loop timer that end is only queued (the port's rule is fixed
+        // for the editor's life), and this thread delivers it below.
         let slot = lock(&self.window).take();
         if let Some(WindowSlot(w)) = slot {
             w.close();
@@ -1429,6 +1431,7 @@ impl IPlugViewTrait for View {
 
         // On Linux the editor draws on its own thread: defer host calls to
         // the host's run loop when it offers one.
+        let mut deferred = false;
         if cfg!(target_os = "linux") {
             let run_loop = self.frame.borrow().as_ref().and_then(|f| f.cast::<Linux::IRunLoop>());
             if let Some(run_loop) = run_loop {
@@ -1437,7 +1440,7 @@ impl IPlugViewTrait for View {
                     // SAFETY: valid run loop and handler; the handler stays
                     // alive (held in `self.timer`) until it is unregistered.
                     if unsafe { run_loop.registerTimer(handler.as_ptr(), TIMER_MS) } == kResultOk {
-                        self.shared.deferred.store(true, Ordering::Release);
+                        deferred = true;
                         *self.timer.borrow_mut() = Some((run_loop, handler));
                     }
                 }
@@ -1456,7 +1459,7 @@ impl IPlugViewTrait for View {
             (w.max(1) as u32, h.max(1) as u32),
             true,
             Some(self.scale.get()),
-            Arc::new(Port::new(&self.shared)),
+            Arc::new(Port::new(&self.shared, deferred)),
             hooks,
         );
         match opened {

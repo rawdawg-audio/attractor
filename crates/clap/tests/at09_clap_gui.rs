@@ -192,8 +192,19 @@ fn editor_embeds_resizes_and_tears_down_in_a_native_parent() {
         let mut h = plugin.plugin_handle();
         assert_eq!(gui.get_size(&mut h), Some(GuiSize { width: 1200, height: 800 }));
 
+        // A host window smaller than the editor (a small screen, a host that does not grow): the
+        // editor is clipped, keeps its size, and must not flood the host's message loop.
+        dog.stage(format!("round {round}: host window smaller than the editor"));
+        let flood = host.clip_child_for(Duration::from_millis(600), (640, 400), (1200, 800), || pump(&mut plugin, &counters));
+        assert!(
+            flood < host_window::CLIPPED_MESSAGES_PER_SECOND * 6 / 10,
+            "round {round}: the clipped editor made the host dispatch {flood} messages in 0.6 s"
+        );
+        assert_eq!(host.child_size(), Some((1200, 800)), "round {round}: clipping changed the editor's size");
+
         // Hide and show again.
         dog.stage(format!("round {round}: hide and show"));
+        let mut h = plugin.plugin_handle();
         gui.hide(&mut h).expect("hide");
         assert!(
             host.wait(WAIT, || pump(&mut plugin, &counters), |hst| !hst.child_visible()),
