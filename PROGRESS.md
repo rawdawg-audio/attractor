@@ -49,7 +49,7 @@ The gate table is `docs/verification/README.md`; measured numbers are in `docs/v
 | `cargo xtask abi-smoke --package dist/attractor-0.1.0-linux-x86_64 --expect-version 0.1.0` | 0 | passed; with `--expect-version 9.9.9`: exit 3 |
 | `xtask.exe abi-smoke --package dist/attractor-0.1.0-windows-x86_64 --expect-version 0.1.0` (on Windows, gnu build) | 0 | passed |
 | `python3 scripts/test_release_scripts.py` | 0 | 42 tests |
-| `python3 scripts/mutation_check.py` (six shards, private clones of `3304878`) | 1 | 221 mutants, 212 killed, 9 survived; six gaps closed afterwards and re-run killed; 3 analysed as equivalent or unreachable (`docs/verification/mutation.md`). A full re-run on the final commit is not done |
+| `python3 scripts/mutation_check.py --shard K/6` in six private clones of `f4f9178`, merged | 1 | 221 mutants, **218 killed**, 3 survive and are analysed as equivalent or unreachable (`docs/verification/mutation.md`); the first run had found six real test gaps, all closed |
 | `cargo deny check licenses sources` | 0 | `docs/verification/logs/license-audit.txt` |
 
 ## Local packages (unsigned, not released; `dist/` is not committed)
@@ -74,7 +74,7 @@ c79d09daae23273e2d390d052f1c010012ff941c8902f511f82dd6a61ee2f926  Attractor.clap
 
 | Gate | Status |
 |---|---|
-| AT-15 listening; the listening parts of AT-03 and AT-11 | NOT RUN: nobody has heard the instrument; the machine has no sound card |
+| AT-15 listening; the listening parts of AT-03 and AT-11 | OPEN: the owner's first remark on the dry renders (2026-12-22) is "they seem fine" (`docs/verification/listening-review.md`); the checklist and an explicit sign-off are outstanding; nothing was heard in a host |
 | AT-06 timing on dedicated hardware | NOT RUN: only shared-machine indications exist |
 | AT-09 / AT-10 validators | NOT RUN: `clap-validator`, `pluginval`, Steinberg `validator` are not on the machine; running downloaded binaries needs the owner's approval. Commands in `docs/verification/hosts-and-validators.md` |
 | AT-13 Windows MSVC, Ubuntu under Xvfb, CI and Release workflows, signing | NOT RUN: no push authorized, no MSVC toolchain here |
@@ -120,5 +120,5 @@ c79d09daae23273e2d390d052f1c010012ff941c8902f511f82dd6a61ee2f926  Attractor.clap
 2. After a push is authorized: let CI run on Ubuntu 22.04 and Windows 2022 (MSVC), then the Release workflow as a
    dry run.
 3. Implement the telemetry gap marker (see "Known defects and risks"), then re-run `at08_editor`, the journey
-   and `python3 scripts/mutation_check.py` (a full run on the final commit is owed anyway).
+   and `python3 scripts/mutation_check.py`.
 4. A dedicated-hardware benchmark and, if a sound card is available, a real-time device run.

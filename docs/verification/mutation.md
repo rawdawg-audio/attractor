@@ -1,25 +1,6 @@
 # Mutation checks
 
-Produced by `python3 scripts/mutation_check.py` at commit `330487871798a51304b7f6ef7f1281b3dd802e8d` (no uncommitted
-changes in tracked files), on 2026-12-22, on the development machine (12th Gen Intel Core i7-12650H, WSL2, Linux
-5.15.167.4-microsoft-standard-WSL2, Rust 1.99.0).
-
-**How it was run.** The check rewrites source files, so it was not run in the shared working tree: six clones of
-the commit (`git clone --no-hardlinks`, each with its own `target/`) each ran one sixth of the list, and the
-results were merged:
-
-```bash
-python3 scripts/mutation_check.py --check                              # every pattern occurs exactly once
-python3 scripts/mutation_check.py --shard K/6 --rows rowsK.json        # K = 0 … 5, one clone each; exit 1 in five clones (survivors), 0 in one
-python3 scripts/mutation_check.py --merge rows*.json --out docs/verification/mutation.md   # exit 1: 9 survivors
-```
-
-The slowest clone took 587 s. One entry (`orbit-hidden-carrier`) was corrected after the first pass because its
-mutant added a carrier whose phase never moved (it added exactly zero and could not be detected); the corrected
-mutant was run on its own (`--only orbit-hidden-carrier`) and is the row below. In a single checkout the whole
-list is `python3 scripts/mutation_check.py --out docs/verification/mutation.md` (serial, about an hour here).
-The exit status is 0 only when every mutation is killed; it is 1 for this run.
-
+Produced by `python3 scripts/mutation_check.py --shard K/6 --rows …` in 6 clones, merged with `--merge`, at commit `f4f91788d0be0cde69212a01126d5e591026faf0`.
 Each row breaks one place in production code (the engine, an adapter, the editor, a release script or a
 workflow), runs the guarding test, and restores the file. KILLED means that test failed, as it must; the last
 column names the test that failed. Every guarding test passed on the unmutated tree first. A mutant that does
@@ -54,7 +35,7 @@ not build is INVALID, never KILLED. SURVIVED means the guarding test still passe
 | 25 | `rate-cap-flag` | `crates/core/src/integrator.rs` | a rate-limited voice is not flagged (AT-03) | `cargo test --locked -p attractor-core --test at03_pitch_audio orbit_speed_follows` | KILLED | orbit_speed_follows_key_and_rate_until_the_explicit_cap |
 | 26 | `warm-spacing` | `crates/core/src/seed.rs` | warm states are one model-time unit apart instead of two (AT-01) | `cargo test --locked -p attractor-core --test at01_dynamics warm_tables_agree` | KILLED | warm_tables_agree_with_the_reference_flow_between_entries |
 | 27 | `warm-transient` | `crates/core/src/seed.rs` | the warm-up transient is 50 model-time units instead of 100 (AT-01) | `cargo test --locked -p attractor-core --test at01_dynamics warm_tables_agree` | KILLED | warm_tables_agree_with_the_reference_flow_between_entries |
-| 28 | `warm-degenerate` | `crates/core/src/seed.rs` | a warm table collapsed onto one point is accepted (AT-01) | `cargo test --locked -p attractor-core --lib tables_are_finite_spread` | SURVIVED (test still passes) |  |
+| 28 | `warm-degenerate` | `crates/core/src/seed.rs` | a warm table collapsed onto one point is accepted (AT-01) | `cargo test --locked -p attractor-core --lib a_collapsed_table_is_recognised` | KILLED | seed::tests::a_collapsed_table_is_recognised |
 | 29 | `seed-key` | `crates/core/src/seed.rs` | the warm state does not depend on the key (AT-01, §3.2) | `cargo test --locked -p attractor-core --lib warm_index_is_pinned` | KILLED | seed::tests::warm_index_is_pinned_bounded_and_uses_every_input |
 | 30 | `seed-serial` | `crates/core/src/seed.rs` | repeated notes always start on the same warm state (AT-01, §3.2) | `cargo test --locked -p attractor-core --lib warm_index_is_pinned` | KILLED | seed::tests::warm_index_is_pinned_bounded_and_uses_every_input |
 | 31 | `seed-mixer` | `crates/core/src/seed.rs` | the seed mixer is not SplitMix64 (AT-01, §3.2) | `cargo test --locked -p attractor-core --lib splitmix_matches` | KILLED | seed::tests::splitmix_matches_the_published_sequence |
@@ -89,7 +70,7 @@ not build is INVALID, never KILLED. SURVIVED means the guarding test still passe
 | 60 | `tuning` | `crates/core/src/oscillator.rs` | A4 is 441 Hz (AT-03) | `cargo test --locked -p attractor-core --test at03_pitch_audio tuned_reference_pitch` | KILLED | tuned_reference_pitch_is_within_two_cents_at_every_rate |
 | 61 | `bend-range` | `crates/core/src/midi.rs` | the pitch-bend range is an octave (AT-03) | `cargo test --locked -p attractor-core --test at03_pitch_audio semitones_octaves_and_bend` | KILLED | semitones_octaves_and_bend_endpoints_track |
 | 62 | `bend-channel` | `crates/core/src/voice.rs` | every voice follows channel 1's pitch bend (AT-03) | `cargo test --locked -p attractor-core --test at03_pitch_audio semitones_octaves_and_bend` | KILLED | semitones_octaves_and_bend_endpoints_track |
-| 63 | `bend-jump` | `crates/core/src/engine.rs` | pitch bend jumps instead of gliding over 5 ms (AT-03) | `cargo test --locked -p attractor-core --test at03_pitch_audio semitones_octaves_and_bend` | SURVIVED (test still passes) |  |
+| 63 | `bend-jump` | `crates/core/src/engine.rs` | pitch bend jumps instead of gliding over 5 ms (AT-03) | `cargo test --locked -p attractor-core --test at03_pitch_audio semitones_octaves_and_bend` | KILLED | semitones_octaves_and_bend_endpoints_track |
 | 64 | `phase-reset` | `crates/core/src/voice.rs` | automation that changes the flow resets the carrier phase (AT-03) | `cargo test --locked -p attractor-core --test at03_pitch_audio the_carrier_phase_is_steady` | KILLED | the_carrier_phase_is_steady_and_the_output_is_sixteen_frames_late |
 | 65 | `tuned-flow-scale` | `crates/core/src/dynamics/mod.rs` | Tuned runs the flow at 1/8 instead of 1/16 (AT-03) | `cargo test --locked -p attractor-core --test at03_pitch_audio orbit_speed_follows` | KILLED | orbit_speed_follows_key_and_rate_until_the_explicit_cap |
 | 66 | `mask-taper` | `crates/core/src/oscillator.rs` | the raised-cosine taper between 0.40 and 0.48 fs is missing (AT-03) | `cargo test --locked -p attractor-core --test at03_pitch_audio harmonics_are_tapered` | KILLED | harmonics_are_tapered_towards_the_host_nyquist |
@@ -111,10 +92,10 @@ not build is INVALID, never KILLED. SURVIVED means the guarding test still passe
 | 82 | `smoothing-time` | `crates/core/src/envelope.rs` | control smoothing is ten times slower than specified (§5) | `cargo test --locked -p attractor-core --lib smoother_reaches_the_exact_target` | KILLED | envelope::tests::smoother_reaches_the_exact_target |
 | 83 | `smoother-snap` | `crates/core/src/envelope.rs` | a smoothed control never reaches its target exactly (AT-06) | `cargo test --locked -p attractor-core --lib smoother_reaches_the_exact_target` | KILLED | envelope::tests::smoother_reaches_the_exact_target |
 | 84 | `block-rate-smoothing` | `crates/core/src/engine.rs` | Rate is smoothed on a block-relative grid instead of every tick (AT-05) | `cargo test --locked -p attractor-core --test at05_events output_is_bit_identical_for_every_block_partition` | KILLED | output_is_bit_identical_for_every_block_partition_at_every_named_rate |
-| 85 | `gain-unsmoothed` | `crates/core/src/engine.rs` | Output changes level in one step (AT-07, §5) | `cargo test --locked -p attractor-core --test at07_state loading_a_patch_into_a_playing_engine` | SURVIVED (test still passes) |  |
+| 85 | `gain-unsmoothed` | `crates/core/src/engine.rs` | Output changes level in one step (AT-07, §5) | `cargo test --locked -p attractor-core --test at03_pitch_audio semitones_octaves_and_bend` | KILLED | semitones_octaves_and_bend_endpoints_track |
 | 86 | `velocity-law` | `crates/core/src/voice.rs` | velocity does not change the level (AT-04) | `cargo test --locked -p attractor-core --test at04_voices velocity_zero_follows_each_dialect` | KILLED | velocity_zero_follows_each_dialect |
 | 87 | `idle-ignores-glides` | `crates/core/src/engine.rs` | the engine calls itself idle while a control is still gliding (AT-09, ADR 0005) | `cargo test --locked -p attractor-clap --test at09_clap_abi the_plugin_sleeps_when_idle` | KILLED | the_plugin_sleeps_when_idle_and_wakes_for_notes_and_parameters |
-| 88 | `idle-ignores-decimator` | `crates/core/src/engine.rs` | the engine calls itself idle while the decimator still rings (AT-04, AT-09) | `cargo test --locked -p attractor-clap --test at09_clap_abi the_plugin_sleeps_when_idle` | SURVIVED (test still passes) |  |
+| 88 | `idle-ignores-decimator` | `crates/core/src/engine.rs` | the engine calls itself idle while the decimator still rings (AT-04, AT-09) | `cargo test --locked -p attractor-core --test at04_voices native_note_ids_wildcards_and_chokes` | KILLED | native_note_ids_wildcards_and_chokes |
 | 89 | `tail-formula` | `crates/core/src/engine.rs` | the declared tail leaves out the decimator's drain (AT-04) | `cargo test --locked -p attractor-core --lib tail_constants` | KILLED | engine::tests::tail_constants |
 | 90 | `tail-held` | `crates/core/src/engine.rs` | a held note reports a finite tail (AT-04) | `cargo test --locked -p attractor-core --test at04_voices the_engine_is_exactly_silent_and_idle` | KILLED | the_engine_is_exactly_silent_and_idle_within_the_declared_tail |
 | 91 | `note-off-ignored` | `crates/core/src/engine.rs` | note-offs are ignored (AT-04) | `cargo test --locked -p attractor-core --test at04_voices repeated_keys_pair` | KILLED | repeated_keys_pair_first_in_first_out_and_a_late_off_never_releases_a_newer_note |
@@ -124,7 +105,7 @@ not build is INVALID, never KILLED. SURVIVED means the guarding test still passe
 | 95 | `fifo-order` | `crates/core/src/voice.rs` | a key-up ends the newest press of the key instead of the oldest (AT-04) | `cargo test --locked -p attractor-core --test at04_voices repeated_keys_pair` | KILLED | repeated_keys_pair_first_in_first_out_and_a_late_off_never_releases_a_newer_note |
 | 96 | `stale-release` | `crates/core/src/voice.rs` | a stolen note's ledger entry keeps pointing at the slot: its late key-up releases the newer note (AT-04) | `cargo test --locked -p attractor-core --test at04_voices repeated_keys_pair` | KILLED | repeated_keys_pair_first_in_first_out_and_a_late_off_never_releases_a_newer_note |
 | 97 | `fault-ownership` | `crates/core/src/voice.rs` | a faulted note's ledger entry is dropped: its late key-up releases a newer note (AT-04) | `cargo test --locked -p attractor-core --test at04_voices a_solver_fault_fades` | KILLED | a_solver_fault_fades_five_milliseconds_and_keeps_note_ownership |
-| 98 | `sustain-scope` | `crates/core/src/voice.rs` | pedal up releases the deferred notes of every channel (AT-04) | `cargo test --locked -p attractor-core --test at04_voices the_sustain_pedal_holds` | SURVIVED (test still passes) |  |
+| 98 | `sustain-scope` | `crates/core/src/voice.rs` | pedal up releases the deferred notes of every channel (AT-04) | `cargo test --locked -p attractor-core --test at04_voices the_sustain_pedal_holds` | KILLED | the_sustain_pedal_holds_its_own_channel_only |
 | 99 | `sustain-defer` | `crates/core/src/voice.rs` | the pedal does not hold released keys (AT-04) | `cargo test --locked -p attractor-core --test at04_voices the_sustain_pedal_holds` | KILLED | the_sustain_pedal_holds_its_own_channel_only |
 | 100 | `steal-order` | `crates/core/src/voice.rs` | the newest voice is stolen instead of the oldest (AT-04) | `cargo test --locked -p attractor-core --test at04_voices polyphony_grows_to_eight` | KILLED | polyphony_grows_to_eight_and_the_ninth_note_steals_the_oldest |
 | 101 | `steal-released-first` | `crates/core/src/voice.rs` | a held voice is stolen although a releasing one exists (AT-04) | `cargo test --locked -p attractor-core --test at04_voices a_steal_takes_the_quietest` | KILLED | a_steal_takes_the_quietest_releasing_voice_first_with_the_lowest_slot_on_ties |
@@ -141,7 +122,7 @@ not build is INVALID, never KILLED. SURVIVED means the guarding test still passe
 | 112 | `cc123-pedal` | `crates/core/src/voice.rs` | All Notes Off leaves the pedal down (AT-04) | `cargo test --locked -p attractor-core --test at04_voices channel_mode_messages` | KILLED | channel_mode_messages_do_what_they_say |
 | 113 | `cc123-channel` | `crates/core/src/voice.rs` | All Notes Off releases every channel (AT-04) | `cargo test --locked -p attractor-core --test at04_voices channel_mode_messages` | KILLED | channel_mode_messages_do_what_they_say |
 | 114 | `cc120-releases` | `crates/core/src/engine.rs` | All Sound Off only releases (AT-04) | `cargo test --locked -p attractor-core --test at04_voices channel_mode_messages` | KILLED | channel_mode_messages_do_what_they_say |
-| 115 | `cc121-bend` | `crates/core/src/engine.rs` | Reset Controllers leaves the bend where it was (AT-04) | `cargo test --locked -p attractor-core --test at04_voices channel_mode_messages` | SURVIVED (test still passes) |  |
+| 115 | `cc121-bend` | `crates/core/src/engine.rs` | Reset Controllers leaves the bend where it was (AT-04) | `cargo test --locked -p attractor-core --test at04_voices channel_mode_messages` | KILLED | channel_mode_messages_do_what_they_say |
 | 116 | `reset-serial` | `crates/core/src/voice.rs` | a reset keeps the note-on serial: the seed sequence does not start over (AT-04, AT-05) | `cargo test --locked -p attractor-core --test at04_voices reset_and_panic_leave_nothing_behind` | KILLED | reset_and_panic_leave_nothing_behind |
 | 117 | `reset-filter` | `crates/core/src/engine.rs` | a reset keeps the decimator's history (AT-04) | `cargo test --locked -p attractor-core --test at04_voices reset_and_panic_leave_nothing_behind` | KILLED | reset_and_panic_leave_nothing_behind |
 | 118 | `panic-pedal` | `crates/core/src/voice.rs` | the panic leaves pedals down (AT-04) | `cargo test --locked -p attractor-core --test at04_voices reset_and_panic_leave_nothing_behind` | KILLED | reset_and_panic_leave_nothing_behind |
@@ -249,43 +230,22 @@ not build is INVALID, never KILLED. SURVIVED means the guarding test still passe
 | 220 | `release-dry-run` | `.github/workflows/release.yml` | a dry run reaches the publishing job (AT-13) | `python3 scripts/test_release_scripts.py Workflows` | KILLED | test_permissions_are_read_only_except_for_publishing |
 | 221 | `ci-about-without-cli` | `.github/workflows/ci.yml` | CI installs cargo-about without the feature that builds its command (AT-13) | `python3 scripts/test_release_scripts.py Workflows` | KILLED | test_ci_runs_the_full_gate_on_both_systems_without_a_hard_coded_version |
 
-212 of 221 mutations killed, 9 survived, 0 invalid or not applied. Working tree of every clone restored: `git diff` is empty for every mutated file.
-
-## Follow-up: the six gaps were closed (commit after the run above)
-
-The table above is the run on commit `3304878` and is kept as it was. Its six survivors that were real gaps got a
-test each, and one of them a small source change so the check can be reached; the three others are analysed below
-and stay as they are. Each former survivor was then re-run alone in a private clone of the commit that added the
-tests (`python3 scripts/mutation_check.py --only <name>`, exit 0 each):
-
-| Mutant | Test that now kills it |
-|---|---|
-| `sustain-scope` | `at04_voices::the_sustain_pedal_holds_its_own_channel_only` (two pedals, one deferred key-up on each channel) |
-| `cc121-bend` | `at04_voices::channel_mode_messages_do_what_they_say` (a key pressed after CC121 reads its unbent frequency) |
-| `bend-jump` | `at03_pitch_audio::semitones_octaves_and_bend_endpoints_track` (2.5 ms after a bend the pitch is 39 % of the way) |
-| `gain-unsmoothed` | the same test (10 ms into an Output step the level is between 1.2× and 1.6×) |
-| `idle-ignores-decimator` | `at04_voices::native_note_ids_wildcards_and_chokes` (not idle eight frames after a choke, idle after 33) |
-| `warm-degenerate` | `seed::tests::a_collapsed_table_is_recognised` (the check is now `verify_spread`, tested with a collapsed table) |
-
-After this, 218 of 221 mutants are killed; the three left are `decimator-drain` (equivalent: an all-zero convolution
-is already exactly zero) and `state-non-finite` and `fault-poisons-output` (second checks behind a first one that
-refuses the same input). A full re-run of all 221 on the final commit is still to be done.
+218 of 221 mutations killed, 3 survived, 0 invalid or not applied. Working tree of every clone restored: `git diff` is empty for every mutated file.
 
 ## Survivors
 
-Nine mutants were not detected by the test named for them. None was removed from the list. Each was looked at:
+This is the run on the final commit, in six private clones (the shared tree was never mutated); the command exits 1
+because three mutants survive. None of the three is a gap in the tests:
 
 | Mutation | Kind | Why it survives | Test that would kill it |
 |---|---|---|---|
-| `sustain-scope` | **gap** | `the_sustain_pedal_holds_its_own_channel_only` never has a deferred note on a second channel when a pedal comes up. | `crates/core/tests/at04_voices.rs`: pedals down on channels 0 and 1, a note pressed and released on each, pedal up on channel 0 only; assert `held_keys()` still holds channel 1's key. |
-| `cc121-bend` | **gap** | `channel_mode_messages_do_what_they_say` reads the frequency of a voice on channel 1; the bend that CC121 must centre is on channel 0. | Same test: after `ResetControllers { channel: 0 }` and 2000 frames, press a new key on channel 0 and assert `take_meter().hz` is that key's unbent frequency (within 0.01 Hz). |
-| `bend-jump` | **gap** | A bend that jumps is still phase-continuous, so the "no click-sized step" assertion cannot see it; nothing measures the 5 ms glide. | `crates/core/tests/at03_pitch_audio.rs`: bend +1 at frame N on a held Tuned note at Influence 0; assert `take_meter().hz` 2.5 ms later lies strictly between the unbent and the bent frequency (about 39 % of the way: `1 − e^{-0.5}`), and within 0.01 Hz of the target after 200 ms. |
-| `gain-unsmoothed` | **gap** | `loading_a_patch_into_a_playing_engine…` compares the first step after the load with the usual sample-to-sample step of a 440 Hz sine; the decimator spreads a 6 dB jump over enough frames to stay under 1.2 × that. | Same test (or AT-05): with a held Tuned note at Influence 0, automate Output −6 → 0 dB at frame N and assert the envelope of the output 10 ms later (half the 20 ms time constant) is between 1.2 × and 1.6 × the level before, not already 2 ×. |
-| `idle-ignores-decimator` | **gap** | No test asserts that the engine is *not* idle while the decimator still rings after the last voice ended; `the_plugin_sleeps_when_idle…` does not catch a sleep that starts up to 33 frames early. (`idle-ignores-glides`, the other half of the definition, is killed.) | `crates/core/tests/at04_voices.rs`: choke a sounding note at offset 0 of a 4-frame call; assert `status.idle == false` for that call and for calls until 33 frames have passed, and that the frames in between are not all zero. |
-| `warm-degenerate` | **gap** | Nothing can hand `WarmTables::generate` a collapsed table, so the refusal (and `PrepareError::Warm`) is never exercised. | `crates/core/src/seed.rs`: factor the spread check into `fn verify(table: &[State; 64], model) -> Result<(), WarmError>` and unit-test it with 64 equal states (`Err(Degenerate)`) and with the real table (`Ok`). |
 | `decimator-drain` | equivalent | With 65 zeros in the history the convolution is exactly `(0.0, 0.0)` anyway; the early return is a shortcut, not a behaviour. | None needed. (Its cost is covered by the benchmark, not by a test.) |
 | `state-non-finite` | unreachable | `serde_json` already refuses `1e999`, `NaN` and `Infinity`, so the reader's own `is_finite` check never sees a non-finite number. It stays as a second line of defence. | None possible through `from_bytes`. |
 | `fault-poisons-output` | unreachable | The solver's own check refuses the poisoned state first, so the readout's finite check is never the one that fires. It stays as a second line of defence against a non-finite value produced after the solver (readout, carrier, DC blocker, envelope). | A test hook that makes the readout non-finite with an admitted state would be needed; not proposed. |
 
-Six of the nine are real gaps in the tests (the engine's behaviour is as specified in each case; it is the test
-that does not pin it). They are open until the tests above exist and this check is run again.
+## History
+
+The first full run (commit `3304878`) killed 212 of 221. Six of its nine survivors were real gaps: the pedal's
+scope across two channels, CC121 centring the bend, the bend glide and the Output glide measured part way, idle only
+after the decimator has drained, and the collapsed warm-table check. Each got a test (and the last a small source
+change so the check can be reached); all six are killed in the run above.

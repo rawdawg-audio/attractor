@@ -23,10 +23,10 @@ build a release ships.
 | AT-09 CLAP | **PARTIAL** | `at09_clap_abi` (18), `at09_clap_editor_path` (15), `at09_clap_gui` (1), `cargo xtask abi-smoke` on the packaged binary | `clap-validator`: NOT RUN (not installed; needs the owner's approval to download and run) |
 | AT-10 VST3 | **PARTIAL** | `at10_vst3_abi` (18), `at10_vst3_gui` (1), `cargo xtask abi-smoke` | Steinberg `validator`, `pluginval`: NOT RUN (same reason) |
 | AT-11 Presets | **PARTIAL** | 15 patches; `xtask` tests (5); [listening-manifest.md](listening-manifest.md): 64 files, 0 faults, 0 protection frames, 0 rate-limited blocks | "owner dry audition": NOT RUN |
-| AT-12 Resilience | **PASS** (engine) / **PARTIAL** (adapters) | `at12_resilience` (6); 30-minute soak ([logs/soak.txt](logs/soak.txt)): 606 019 938 frames, 0 faults, 0 growth; [mutation.md](mutation.md): 221 mutants, 218 killed after follow-up, 3 analysed | The 30-minute soak drives the engine, not the adapters; the adapters are covered by their ABI tests (repeated lifecycles, malformed input, two instances), not by a long run |
+| AT-12 Resilience | **PASS** (engine) / **PARTIAL** (adapters) | `at12_resilience` (6); 30-minute soak ([logs/soak.txt](logs/soak.txt)): 606 019 938 frames, 0 faults, 0 growth; [mutation.md](mutation.md): 221 mutants on the final commit, 218 killed, 3 equivalent or unreachable | The 30-minute soak drives the engine, not the adapters; the adapters are covered by their ABI tests (repeated lifecycles, malformed input, two instances), not by a long run |
 | AT-13 Build/release | **PARTIAL** | [logs/gates-linux.txt](logs/gates-linux.txt), [logs/abi-smoke-linux.txt](logs/abi-smoke-linux.txt), [logs/license-audit.txt](logs/license-audit.txt), [logs/cargo-test-windows-gnu.txt](logs/cargo-test-windows-gnu.txt), [logs/package-abi-smoke-windows-gnu.txt](logs/package-abi-smoke-windows-gnu.txt), [logs/release-dry-run-local.txt](logs/release-dry-run-local.txt); `scripts/test_release_scripts.py` 42 tests | Windows **MSVC** build and tests, Ubuntu 22.04 under Xvfb on a runner, the CI and Release workflows (never run: no push authorized), signing |
 | AT-14 Host integration | **PARTIAL** | [rawdawg.md](rawdawg.md): unmodified rawDAWg `15e35b3`, isolated, CLAP and VST3: scan, instrument metadata, load, embedded editor, edits both ways, play (meters), stop, save, reopen, Event Horizon insert: 16 machine-checked results PASS per format; [rawdawg-host-findings.md](rawdawg-host-findings.md); [logs/rawdawg-journey.txt](logs/rawdawg-journey.txt) | The live trajectory and scope inside the host: BLOCKED (the host's only audio device here, ALSA `null`, runs faster than real time, so the telemetry rings overflow every editor frame and the editor shows gaps instead of a picture). Nothing was heard. Bend, sustain, live MIDI, automation clips: NOT RUN. Host offline export still omits third-party instruments and VST3 `IMidiMapping` is still missing in the host (host findings, not worked around). Independent hosts and validators: NOT RUN (none installed) |
-| AT-15 Musical review | **NOT RUN** | none | The owner has to listen: `artifacts/listening/` (regenerate with `cargo xtask listen --out artifacts/listening`), checklist at the end of the listening manifest. Nothing in this repository is a listening result |
+| AT-15 Musical review | **OPEN** (first impression only) | [listening-review.md](listening-review.md): the owner's first remark on the dry renders, 2026-12-22: "they seem fine". Not a sign-off | The owner has to listen: `artifacts/listening/` (regenerate with `cargo xtask listen --out artifacts/listening`), checklist at the end of the listening manifest. Nothing in this repository is a listening result |
 
 ## Commands (this machine)
 
@@ -59,7 +59,7 @@ python3 scripts/mutation_check.py
 
 ## What no gate here shows
 
-* How Attractor sounds. No file was auditioned and the machine has no sound card.
+* How Attractor sounds, beyond the owner's first remark in listening-review.md. The development machine has no sound card; nothing was heard in a host.
 * Real-time behaviour with an audio device (xruns), or on dedicated hardware.
 * Behaviour of the MSVC build, on GitHub's runners, or with a GPU OpenGL driver.
 * Behaviour in any host other than rawDAWg, or under any external validator.
