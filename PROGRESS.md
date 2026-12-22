@@ -31,7 +31,7 @@ Intel Core i7-12650H, WSL2 (Linux 5.15.167.4-microsoft-standard-WSL2) on Windows
 
 The gate table is `docs/verification/README.md`; measured numbers are in `docs/verification/acceptance.md`.
 
-## Last gate runs (2026-12-22, this machine, commit `1146f5d`)
+## Last gate runs (2026-12-22, this machine; tests, packages and listening set at `2f07d95`, the rest at `1146f5d`)
 
 | Command | Exit | Result |
 |---|---:|---|
@@ -54,21 +54,23 @@ The gate table is `docs/verification/README.md`; measured numbers are in `docs/v
 
 ## Local packages (unsigned, not released; `dist/` is not committed)
 
-Built from commit `1146f5d`:
+Built from commit `2f07d95` (the presets changed after the first packages, so these replace them):
 
 ```
 dist/attractor-0.1.0-linux-x86_64
-57fb24e121eeba249bcabbc53a93c3ee7d98eb7d62e4f314d3cb79e9cee66bd6  Attractor.clap
-00bfe162b039d9a6666adaa9636e765277b882f6d86cb1d986c726545a0d08e1  Attractor.vst3/Contents/x86_64-linux/Attractor.so
+be53b61cfb5dba636c4959477a21445ab9e32228f47748e8e524337c00bd5985  Attractor.clap
+3f8de336ce7a50cff1f29f53a6374e3ad5b4e6f05cc71cfcc9c9ab25ce92a1d9  Attractor.vst3/Contents/x86_64-linux/Attractor.so
 abca748ce176cae5c104d07567b64d15912d8ef7bfc84f8ea1ff6699d463c233  INSTALL.txt
 8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef  LICENSE
 7d61efc21d05f360ce0216af477c7a9e8c38cd2af468d1d0bb28ca127c7f4cf8  THIRD-PARTY-NOTICES.md
 
 dist/attractor-0.1.0-windows-x86_64   (Windows gnu build, not MSVC)
-c79d09daae23273e2d390d052f1c010012ff941c8902f511f82dd6a61ee2f926  Attractor.clap
-916b4b677af033752e73e69b500db59674dec868e1e3723ea6e430ee685938aa  Attractor.vst3/Contents/x86_64-win/Attractor.vst3
+d9fb927ac61001a4a18d4ca3e12e4686f528e981fe83ca34b091d3273b01c0fa  Attractor.clap
+969707fbca2b3e4e07b061f41dfba834f05656d20da2617ddb84e45b9ae9178b  Attractor.vst3/Contents/x86_64-win/Attractor.vst3
 (INSTALL.txt, LICENSE, THIRD-PARTY-NOTICES.md as above)
 ```
+
+Both were smoke-tested with `abi-smoke` after this build (exit 0).
 
 ## Open gates (the plugin is not release-ready while any of these is open)
 
@@ -83,6 +85,11 @@ c79d09daae23273e2d390d052f1c010012ff941c8902f511f82dd6a61ee2f926  Attractor.clap
 
 ## Known defects and risks
 
+* **Preset audibility, found by the owner's listening.** "Edge of Order" was inaudible: its level had been balanced
+  on RMS, and nearly all of its energy was below 40 Hz ("Labyrinth" too). Both were redesigned, every level is now set
+  and tested on the A-weighted level (`xtask` test `every_preset_is_audible_and_levels_are_balanced_as_heard`), and
+  the listening set was regenerated. The owner has not re-auditioned them. Orbit at low Rate on low keys remains
+  largely infrasonic by the TDD's time scales; the user guide says so.
 * No known failing test. The earlier flake in `at10_vst3_gui` was a test defect (a covered window on the shared
   desktop) and is fixed.
 * The benchmark depends on what else runs on this machine (see acceptance.md, AT-06).

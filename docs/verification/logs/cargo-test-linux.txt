@@ -1,4 +1,4 @@
-$ AT_REQUIRE_DISPLAY=1 DISPLAY=:0 LIBGL_ALWAYS_SOFTWARE=1 cargo test --workspace --locked --no-fail-fast   # 2026-12-22, commit a4eaf9a, exit status 0
+$ AT_REQUIRE_DISPLAY=1 DISPLAY=:0 LIBGL_ALWAYS_SOFTWARE=1 cargo test --workspace --locked --no-fail-fast   # 2026-12-22, commit 2f07d95, exit status 0
      Running unittests src/lib.rs (target/debug/deps/attractor_clap-40196eb7b6560f3b)
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
      Running tests/at09_clap_abi.rs (target/debug/deps/at09_clap_abi-4683bf4ff1ec37fc)
@@ -6,116 +6,116 @@ test entry_factory_and_descriptor_have_the_stable_instrument_identity ... ok
 test state_is_the_core_document_round_trips_and_rejects_bad_input_untouched ... ok
 test ports_latency_and_parameters_match_the_schema ... ok
 test reset_silences_everything_and_the_tail_follows_held_notes ... ok
-test a_state_loaded_while_playing_replaces_the_patch_and_keeps_the_notes_sounding ... ok
-test malformed_and_unknown_events_are_dropped_without_touching_the_rest ... ok
 test instances_are_independent ... ok
 test the_plugin_sleeps_when_idle_and_wakes_for_notes_and_parameters ... ok
-test the_midi_dialect_plays_the_same_notes_with_midi_semantics_and_without_note_ends ... ok
-test note_ends_follow_steals_chokes_wildcards_and_note_ids ... ok
+test a_state_loaded_while_playing_replaces_the_patch_and_keeps_the_notes_sounding ... ok
 test a_zero_frame_flush_applies_parameters_only_and_is_visible_at_once ... ok
+test note_ends_follow_steals_chokes_wildcards_and_note_ids ... ok
+test the_midi_dialect_plays_the_same_notes_with_midi_semantics_and_without_note_ends ... ok
+test malformed_and_unknown_events_are_dropped_without_touching_the_rest ... ok
 test the_allocation_guard_observes_the_statically_linked_adapter ... ok
 test events_at_the_edges_of_a_block_and_ties_keep_their_order ... ok
 test single_sample_blocks_and_blocks_longer_than_announced_match_the_engine_too ... ok
 test a_call_the_engine_rejects_is_silence_publishes_nothing_and_the_next_call_plays ... ok
-test notes_automation_and_controllers_match_the_engine_at_every_rate_and_block_size ... ok
 test unsupported_configurations_are_refused_cleanly ... ok
+test notes_automation_and_controllers_match_the_engine_at_every_rate_and_block_size ... ok
 test process_flush_and_reset_do_not_allocate_or_free_under_worst_case_load ... ok
-test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
      Running tests/at09_clap_editor_path.rs (target/debug/deps/at09_clap_editor_path-6084af13e10a6c8f)
-test a_flood_of_edits_is_bounded_visible_and_never_breaks_a_gesture ... ok
+test a_host_that_keeps_refusing_reports_does_not_hold_back_the_edits ... ok
 test a_value_the_audio_thread_published_after_a_restore_was_posted_does_not_survive_it ... ok
+test an_edit_queued_before_a_restore_cannot_override_it ... ok
+test a_flood_of_edits_is_bounded_visible_and_never_breaks_a_gesture ... ok
+test many_restores_and_edits_interleaved_always_end_on_the_newest_writer ... ok
+test a_host_that_refuses_for_a_while_still_gets_every_gesture ... ok
 test an_editor_gesture_reaches_the_engine_and_the_host_exactly_once ... ok
 test a_value_the_full_backlog_refuses_is_not_published_either ... ok
-test many_restores_and_edits_interleaved_always_end_on_the_newest_writer ... ok
-test a_host_that_keeps_refusing_reports_does_not_hold_back_the_edits ... ok
-test a_host_that_refuses_for_a_while_still_gets_every_gesture ... ok
 test an_edit_made_after_a_restore_waits_for_the_restore_to_arrive ... ok
-test an_edit_queued_before_a_restore_cannot_override_it ... ok
 test an_editor_edit_wakes_a_sleeping_plugin_and_survives_a_rejected_call ... ok
 test a_restore_the_audio_thread_never_took_survives_deactivation ... ok
 test the_panic_button_silences_sounding_notes_through_the_real_process_callback ... ok
 test a_full_host_output_queue_delays_events_but_loses_none_and_keeps_their_order ... ok
-test editor_threads_and_restores_running_concurrently_stay_consistent ... ok
 test the_scope_and_trajectory_the_editor_reads_are_the_plugin_s_real_output ... ok
-test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+test editor_threads_and_restores_running_concurrently_stay_consistent ... ok
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
      Running tests/at09_clap_gui.rs (target/debug/deps/at09_clap_gui-7db6997c59abfbc8)
 test editor_embeds_resizes_and_tears_down_in_a_native_parent ... ok
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.20s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.56s
      Running unittests src/lib.rs (target/debug/deps/at_core-b0d308911a7d8ec4)
-test dynamics::tests::plain_values_select_models_and_modes ... ok
+test analysis::tests::rng_is_the_pinned_sequence ... ok
 test analysis::tests::timeline_orders_events_stably ... ok
 test dynamics::tests::coefficient_ranges_and_canonical_points ... ok
-test analysis::tests::rng_is_the_pinned_sequence ... ok
+test dynamics::tests::plain_values_select_models_and_modes ... ok
 test envelope::tests::exact_endpoints_of_every_stage ... ok
+test analysis::tests::fft_spectrum_finds_bin_centred_tones_at_their_amplitude ... ok
+test envelope::tests::release_starts_from_the_current_value_in_any_stage_and_always_ends ... ok
 test engine::tests::ceiling_is_linear_then_bounded_odd_monotonic_and_smooth ... ok
 test envelope::tests::stage_lengths_round_and_never_reach_zero ... ok
-test envelope::tests::release_starts_from_the_current_value_in_any_stage_and_always_ends ... ok
 test integrator::tests::a_state_outside_the_envelope_or_not_finite_is_a_fault_not_a_clamp ... ok
+test midi::tests::address_matching_honours_wildcards ... ok
+test midi::tests::midi1_notes_follow_the_velocity_zero_rule ... ok
+test midi::tests::unsupported_and_malformed_midi_is_ignored ... ok
 test integrator::tests::plan_uses_the_fewest_steps_that_respect_h_max_and_caps_at_four ... ok
 test envelope::tests::sustain_moves_the_decay_target_and_the_sustain_level_continuously ... ok
-test midi::tests::address_matching_honours_wildcards ... ok
 test envelope::tests::smoother_reaches_the_exact_target ... ok
-test midi::tests::midi1_notes_follow_the_velocity_zero_rule ... ok
 test oscillator::tests::mask_is_exact_outside_the_taper_and_monotonic_inside ... ok
-test oscillator::tests::pitch_helpers ... ok
-test midi::tests::midi1_controllers_and_bend ... ok
-test params::tests::automation_clamps_finite_values_rounds_steps_and_ignores_non_finite_ones ... ok
-test params::tests::automation_too_small_to_mean_anything_is_zero_in_both_forms ... ok
+test midi::tests::checked_constructors_reject_malformed_protocol_values ... ok
 test oscillator::tests::tuned_formula_reference_and_pure_carrier_at_zero_influence ... ok
+test params::tests::automation_too_small_to_mean_anything_is_zero_in_both_forms ... ok
+test midi::tests::midi1_controllers_and_bend ... ok
 test params::tests::stable_schema_snapshot ... ok
 test params::tests::mapping_is_monotonic_exact_at_the_ends_and_round_trips ... ok
-test projection::tests::width_zero_is_bit_identical_channels_and_width_one_is_the_side_projections ... ok
-test midi::tests::unsupported_and_malformed_midi_is_ignored ... ok
+test oscillator::tests::pitch_helpers ... ok
+test params::tests::automation_clamps_finite_values_rounds_steps_and_ignores_non_finite_ones ... ok
 test params::tests::text_formats_with_units_and_parses_back ... ok
-test projection::tests::projection_sweeps_x_y_z_x_and_is_continuous ... ok
+test midi::tests::buffer_is_bounded_and_an_overflow_is_flagged_not_grown ... ok
 test projection::tests::readout_centres_and_scales_are_the_documented_ones ... ok
-test midi::tests::checked_constructors_reject_malformed_protocol_values ... ok
-test projection::tests::soft_bound_is_odd_monotonic_and_inside_one ... ok
+test projection::tests::width_zero_is_bit_identical_channels_and_width_one_is_the_side_projections ... ok
 test resample::tests::design_is_symmetric_half_band_with_unity_dc_gain ... ok
-test resample::tests::impulse_comes_out_after_32_internal_samples_and_then_exact_zero ... ok
-test rt::tests::every_meter_field_crosses_exactly ... ok
-test rt::tests::edit_events_cross_the_queue_exactly ... ok
+test projection::tests::soft_bound_is_odd_monotonic_and_inside_one ... ok
 test rt::tests::backlog_pumps_in_order_into_the_queue ... ok
 test rt::tests::edit_age_orders_generations_across_the_wrap ... ok
-test rt::tests::backlog_is_bounded_coalesces_values_and_never_breaks_a_gesture ... ok
+test rt::tests::every_meter_field_crosses_exactly ... ok
+test rt::tests::edit_events_cross_the_queue_exactly ... ok
+test resample::tests::impulse_comes_out_after_32_internal_samples_and_then_exact_zero ... ok
 test rt::tests::queue_is_fifo_bounded_and_reports_full ... ok
+test rt::tests::backlog_is_bounded_coalesces_values_and_never_breaks_a_gesture ... ok
+test projection::tests::projection_sweeps_x_y_z_x_and_is_continuous ... ok
 test rt::tests::shared_params_and_meter ... ok
 test rt::tests::trajectory_points_cross_the_ring_exactly ... ok
 test seed::tests::splitmix_matches_the_published_sequence ... ok
-test dynamics::thomas::tests::the_lane_step_is_bit_identical_to_the_scalar_step ... ok
-test resample::tests::response_meets_the_passband_and_stopband_contract ... ok
-test rt::tests::mailbox_delivers_whole_tagged_sets_once ... ok
-test rt::tests::queue_survives_a_real_producer_and_consumer ... ok
 test seed::tests::warm_index_is_pinned_bounded_and_uses_every_input ... ok
 test trig::tests::exact_and_structural_properties ... ok
-test midi::tests::buffer_is_bounded_and_an_overflow_is_flagged_not_grown ... ok
 test trig::tests::the_split_of_pi_is_exact_enough ... ok
-test analysis::tests::fft_spectrum_finds_bin_centred_tones_at_their_amplitude ... ok
-test engine::tests::tail_constants ... ok
+test dynamics::thomas::tests::the_lane_step_is_bit_identical_to_the_scalar_step ... ok
+test resample::tests::response_meets_the_passband_and_stopband_contract ... ok
 test midi::tests::sorting_orders_by_offset_then_rank_then_push_order ... ok
-test oscillator::tests::dc_blocker_starts_without_a_step_removes_dc_and_never_goes_subnormal ... ok
+test rt::tests::mailbox_delivers_whole_tagged_sets_once ... ok
 test rt::tests::ring_is_fifo_bounded_lossy_and_survives_two_threads ... ok
-test seed::tests::a_collapsed_table_is_recognised ... ok
+test engine::tests::tail_constants ... ok
 test analysis::tests::tone_measures_amplitude_and_phase_of_a_known_sine ... ok
+test seed::tests::a_collapsed_table_is_recognised ... ok
+test oscillator::tests::dc_blocker_starts_without_a_step_removes_dc_and_never_goes_subnormal ... ok
+test rt::tests::queue_survives_a_real_producer_and_consumer ... ok
 test seed::tests::tables_are_finite_spread_and_reproducible ... ok
 test trig::tests::matches_the_library_sine_to_the_last_place_over_the_fault_envelope ... ok
 test engine::tests::prepare_accepts_the_documented_rates_only ... ok
 test rt::tests::a_meter_reading_never_mixes_two_blocks ... ok
-test result: ok. 59 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+test result: ok. 59 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
      Running tests/at01_dynamics.rs (target/debug/deps/at01_dynamics-17d9dba60ea795ae)
 test derivatives_match_hand_calculated_fixtures ... ok
 test every_term_of_every_field_matters ... ok
 test rk4_steps_match_the_decimal_reference ... ok
 test thomas_is_cyclically_symmetric_exactly ... ok
-test fixed_points_are_fixed_and_a_stable_one_is_not_a_fault ... ok
 test the_oracle_itself_reproduces_the_decimal_reference_flow ... ok
+test fixed_points_are_fixed_and_a_stable_one_is_not_a_fault ... ok
 test halving_the_step_divides_the_error_by_sixteen_and_euler_does_not ... ok
 test nearby_starts_separate_in_the_chaotic_settings ... ok
 test canonical_trajectories_have_the_known_geometry ... ok
 test warm_tables_agree_with_the_reference_flow_between_entries ... ok
 test short_horizon_error_against_the_reference_is_inside_the_envelope ... ok
 test the_admitted_range_never_faults_from_any_warm_state ... ok
-test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.48s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.68s
      Running tests/at02_sonification.rs (target/debug/deps/at02_sonification-77cce84ad5bd298f)
 test the_scope_is_the_output_and_the_trajectory_is_the_voice ... ok
 test tuned_at_influence_zero_is_the_pure_carrier_whatever_the_system_does ... ok
@@ -126,7 +126,7 @@ test model_dynamics_and_projection_change_the_shape_of_the_signal_not_just_its_l
 test output_is_finite_and_bounded_at_the_loudest_admitted_setting ... ok
 test sustained_notes_carry_no_dc_and_do_not_touch_the_ceiling_at_default_level ... ok
 test orbit_has_no_hidden_oscillator_and_rests_where_the_system_rests ... ok
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.37s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.46s
      Running tests/at03_pitch_audio.rs (target/debug/deps/at03_pitch_audio-47d02db072e533fc)
 test the_carrier_phase_is_steady_and_the_output_is_sixteen_frames_late ... ok
 test harmonics_are_tapered_towards_the_host_nyquist ... ok
@@ -134,26 +134,26 @@ test a_note_starts_at_its_frame_and_the_latency_does_not_depend_on_anything ... 
 test orbit_speed_follows_key_and_rate_until_the_explicit_cap ... ok
 test high_notes_and_sweeps_stay_finite_and_bounded ... ok
 test tuned_reference_pitch_is_within_two_cents_at_every_rate ... ok
-test alias_residual_against_an_eight_times_reference ... ok
 test semitones_octaves_and_bend_endpoints_track ... ok
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.82s
+test alias_residual_against_an_eight_times_reference ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.01s
      Running tests/at04_voices.rs (target/debug/deps/at04_voices-180406909ccb7477)
+test a_solver_fault_fades_five_milliseconds_and_keeps_note_ownership ... ok
 test a_burst_of_steals_evicts_the_oldest_residual_and_still_ends_every_note_once ... ok
 test a_release_during_the_attack_starts_from_where_the_envelope_is ... ok
-test a_solver_fault_fades_five_milliseconds_and_keeps_note_ownership ... ok
 test polyphony_grows_to_eight_and_the_ninth_note_steals_the_oldest ... ok
 test a_key_up_only_ends_a_note_of_its_own_dialect ... ok
-test a_full_ledger_fails_closed_and_the_next_note_plays ... ok
-test reset_and_panic_leave_nothing_behind ... ok
 test repeated_keys_pair_first_in_first_out_and_a_late_off_never_releases_a_newer_note ... ok
+test a_full_ledger_fails_closed_and_the_next_note_plays ... ok
+test a_steal_takes_the_quietest_releasing_voice_first_with_the_lowest_slot_on_ties ... ok
+test reset_and_panic_leave_nothing_behind ... ok
 test channel_mode_messages_do_what_they_say ... ok
 test the_sustain_pedal_holds_its_own_channel_only ... ok
-test a_steal_takes_the_quietest_releasing_voice_first_with_the_lowest_slot_on_ties ... ok
-test native_note_ids_wildcards_and_chokes ... ok
 test velocity_zero_follows_each_dialect ... ok
+test native_note_ids_wildcards_and_chokes ... ok
 test every_note_that_starts_ends_exactly_once_and_nothing_hangs ... ok
 test the_engine_is_exactly_silent_and_idle_within_the_declared_tail ... ok
-test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.97s
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.62s
      Running tests/at05_events.rs (target/debug/deps/at05_events-87c633869bf09fd5)
 test malformed_single_events_are_dropped_and_counted_without_rejecting_the_call ... ok
 test a_zero_frame_call_is_a_parameter_flush_and_nothing_else ... ok
@@ -163,7 +163,7 @@ test reset_and_reactivation_replay_identically ... ok
 test events_take_effect_at_their_frame_not_at_the_block_boundary ... ok
 test shifting_the_timeline_shifts_the_output_and_nothing_else ... ok
 test output_is_bit_identical_for_every_block_partition_at_every_named_rate ... ok
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.70s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.81s
      Running tests/at06_realtime.rs (target/debug/deps/at06_realtime-2488b924dffb3599)
 test the_guard_itself_counts ... ok
 test audio_path_sources_use_no_locks_io_formatting_or_panics ... ok
@@ -171,19 +171,19 @@ test faults_rejections_and_overflows_do_not_allocate_either ... ok
 test work_per_tick_is_bounded_by_four_steps_whatever_is_asked ... ok
 test nothing_goes_subnormal_when_a_system_rests_or_a_control_is_tiny ... ok
 test processing_never_allocates_or_frees ... ok
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.34s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.78s
      Running tests/at07_state.rs (target/debug/deps/at07_state-12b3cad962c5b4c5)
 test default_document_bytes_are_pinned ... ok
 test presets_carry_a_name_and_an_optional_description_and_are_not_states ... ok
-test size_limit_is_enforced_before_parsing ... ok
 test factory_presets_are_valid_distinct_and_cover_every_model_and_mode ... ok
-test rejects_wrong_kind_and_version ... ok
 test roundtrip_is_bit_exact_and_canonical ... ok
+test rejects_wrong_kind_and_version ... ok
+test size_limit_is_enforced_before_parsing ... ok
 test rejects_malformed_truncated_duplicate_and_trailing_content ... ok
 test rejects_missing_unknown_out_of_range_and_fractional_values_without_clamping ... ok
 test loading_a_patch_into_a_playing_engine_keeps_the_notes_and_glides_the_controls ... ok
 test a_state_never_holds_anything_but_the_patch_and_restoring_it_replays_identically ... ok
-test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
      Running tests/at12_resilience.rs (target/debug/deps/at12_resilience-ab97f994ab185798)
 test repeated_presses_restores_and_invalid_documents ... ok
 test an_injected_solver_fault_in_a_chord_costs_one_voice_and_nothing_else ... ok
@@ -191,74 +191,74 @@ test instances_are_independent_and_can_run_on_any_thread ... ok
 test full_range_sweeps_of_every_control_while_eight_voices_sound ... ok
 test legal_extremes_of_every_control_with_full_polyphony ... ok
 test random_patches_events_and_block_sizes_at_every_rate_never_break_an_invariant ... ok
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.96s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.39s
      Running unittests src/lib.rs (target/debug/deps/at_editor-8fad8467776520ee)
 test port::tests::well_formed_accepts_whole_gestures_only ... ok
-test views::tests::projection_is_fixed_linear_and_never_moves_a_point ... ok
-test views::tests::envelope_and_scope_geometry ... ok
-test trajectory::tests::a_series_is_one_voice_and_bounded ... ok
 test port::tests::loopback_records_and_can_refuse ... ok
+test views::tests::envelope_and_scope_geometry ... ok
+test views::tests::projection_is_fixed_linear_and_never_moves_a_point ... ok
+test trajectory::tests::a_series_is_one_voice_and_bounded ... ok
 test library::tests::invalid_and_oversized_files_are_refused ... ok
-test trajectory::tests::previews_are_bounded_deterministic_and_inside_the_plan ... ok
 test library::tests::names_are_sanitized_and_empty_names_refused ... ok
 test library::tests::save_list_load_roundtrip_without_leftovers ... ok
 test library::tests::never_overwrites_without_confirmation ... ok
-test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.40s
+test trajectory::tests::previews_are_bounded_deterministic_and_inside_the_plan ... ok
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
      Running tests/at08_editor.rs (target/debug/deps/at08_editor-f102dfa1762c2f3b)
 test one_screen_shows_every_control_and_drawing_sends_nothing ... ok
 test host_automation_and_restores_show_up_and_are_never_echoed ... ok
 test closing_in_the_middle_of_a_drag_ends_the_gesture_and_stops_the_pictures ... ok
-test a_reopened_editor_shows_no_meter_until_it_has_a_complete_reading ... ok
 test dragging_a_slider_is_exactly_one_gesture ... ok
-test the_coefficient_readout_is_the_models_own_map ... ok
+test a_reopened_editor_shows_no_meter_until_it_has_a_complete_reading ... ok
 test diagnostics_from_the_engine_are_shown_not_hidden ... ok
+test the_coefficient_readout_is_the_models_own_map ... ok
 test the_panic_button_asks_the_plugin_once_and_changes_no_value ... ok
 test the_plane_tabs_choose_the_coordinates_and_nothing_else ... ok
-test a_steady_level_is_shown_as_itself_and_the_ceiling_indicator_follows_the_knee ... ok
 test a_restore_during_a_drag_ends_the_gesture_and_wins ... ok
-test choosing_presets_reports_exactly_the_changed_parameters ... ok
+test a_steady_level_is_shown_as_itself_and_the_ceiling_indicator_follows_the_knee ... ok
 test at_the_initial_size_nothing_is_clipped_or_overlapping_at_any_scale ... ok
-test a_full_edit_queue_is_visible_and_breaks_nothing ... ok
 test model_mode_and_seed_are_latched_selectors_that_work_while_a_note_plays ... ok
+test a_full_edit_queue_is_visible_and_breaks_nothing ... ok
+test choosing_presets_reports_exactly_the_changed_parameters ... ok
 test typed_values_take_units_clamp_and_reject_nonsense ... ok
 test the_minimum_size_and_high_dpi_keep_every_control_reachable ... ok
-test meters_show_real_engine_telemetry_or_say_there_is_none ... ok
+test presets_save_load_and_never_overwrite_silently ... ok
 test with_no_voice_the_portrait_is_the_labelled_preview_of_the_production_integrator ... ok
+test meters_show_real_engine_telemetry_or_say_there_is_none ... ok
 test the_series_restarts_on_a_new_voice_a_new_model_and_on_lost_records ... ok
 test the_rate_cap_and_solver_faults_are_shown_from_real_engine_states ... ok
 test the_portrait_axes_cover_the_whole_admitted_range ... ok
 test the_live_trajectory_and_the_scope_are_the_engines_own_data ... ok
 test the_audio_is_bit_identical_whatever_the_editor_does ... ok
 test every_slider_takes_drag_wheel_keys_text_and_reset_as_whole_gestures ... ok
-test presets_save_load_and_never_overwrite_silently ... ok
-test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.59s
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.83s
      Running unittests src/lib.rs (target/debug/deps/attractor_vst3-5d5e1dee53998593)
-test util::tests::try_cell_never_gives_two_guards ... ok
 test util::tests::strings_are_bounded_and_terminated ... ok
+test util::tests::try_cell_never_gives_two_guards ... ok
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
      Running tests/at10_vst3_abi.rs (target/debug/deps/at10_vst3_abi-39d97fcfef1565f4)
 test a_controller_without_a_processor_is_a_complete_parameter_store ... ok
+test buses_are_an_event_input_and_a_stereo_output_and_nothing_else ... ok
 test factory_exports_two_classes_with_the_stable_instrument_identity ... ok
 test midi_mapping_assigns_bend_pedal_and_channel_modes_on_every_channel ... ok
 test parameters_are_the_schema_plus_hidden_midi_controllers ... ok
 test state_is_the_core_document_in_both_streams_and_rejections_change_nothing ... ok
-test buses_are_an_event_input_and_a_stereo_output_and_nothing_else ... ok
 test a_normalized_value_too_small_to_mean_anything_is_stored_as_zero ... ok
 test editor_edits_reach_the_host_as_gestures_and_a_restore_supersedes_queued_ones ... ok
 test telemetry_meter_and_panic_cross_the_processor_controller_link ... ok
 test malformed_events_are_dropped_and_over_budget_calls_are_rejected_whole ... ok
 test a_state_set_while_playing_replaces_the_patch_at_the_next_call_without_cutting_notes ... ok
-test the_allocation_guard_observes_the_statically_linked_adapter ... ok
 test state_and_automation_are_ordered_by_arrival ... ok
+test the_allocation_guard_observes_the_statically_linked_adapter ... ok
 test process_does_not_allocate_or_free_under_worst_case_load ... ok
 test the_tie_order_between_queues_and_the_event_list_is_the_documented_one ... ok
 test lifecycle_tail_latency_and_sample_rate_changes ... ok
 test notes_automation_and_mapped_controllers_match_the_engine_for_any_block_size ... ok
 test instances_are_independent_and_release_cleanly ... ok
-test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.62s
      Running tests/at10_vst3_gui.rs (target/debug/deps/at10_vst3_gui-575b5d4c82305758)
 test view_embeds_resizes_and_tears_down_in_a_native_parent ... ok
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.54s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.51s
      Running unittests src/main.rs (target/debug/deps/xtask-60f6b7121c3708b2)
 test package::tests::names_and_layouts_are_the_documented_ones ... ok
 test package::tests::install_never_writes_through_a_link_that_points_nowhere ... ok
@@ -266,10 +266,10 @@ test package::tests::install_goes_only_where_told_verifies_first_and_never_overw
 test package::tests::verification_fails_closed_on_any_deviation ... ok
 test listen::tests::period_doubling_has_the_octave_below_that_its_name_claims ... ok
 test listen::tests::every_scenario_builds_renders_and_is_deterministic ... ok
-test listen::tests::preset_levels_are_balanced ... ok
+test listen::tests::every_preset_is_audible_and_levels_are_balanced_as_heard ... ok
 test listen::tests::every_factory_preset_renders_finite_bounded_and_distinct ... ok
 test listen::tests::orbit_presets_keep_sounding_and_the_equilibrium_diagnostic_rests ... ok
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.60s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.58s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
