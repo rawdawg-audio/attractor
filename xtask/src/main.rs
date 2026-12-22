@@ -5,7 +5,7 @@
 //!                      [--rate 48000] [--seed N] [--param key=value ...]
 //! cargo xtask listen   --out artifacts/listening [--manifest docs/verification/listening-manifest.md]
 //! cargo xtask survey   [--preset NAME] [--input note,chord] [--param key=value ...]   (measurements only)
-//! cargo xtask bench    [--seconds 10] [--target-minutes 10 [--enforce-target]] [--out docs/verification/bench.md]
+//! cargo xtask bench    [--seconds 10] [--package dist/<package>] [--target-minutes 10 [--enforce-target]] [--out docs/verification/bench.md]
 //! cargo xtask soak     --minutes 30 [--log docs/verification/logs/soak.txt]
 //! cargo xtask package  [--target x86_64-pc-windows-gnu] [--out dist]
 //! cargo xtask install  --from dist/<package> [--clap-dir DIR] [--vst3-dir DIR] [--force]

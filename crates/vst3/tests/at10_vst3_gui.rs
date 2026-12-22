@@ -118,14 +118,21 @@ mod input {
     }
 
     impl Input {
+        /// Opens a connection for fake input. The pointer is shared with
+        /// whoever else uses this display: if a button is down, waits up to
+        /// ten seconds for it to come up.
         pub fn open() -> Result<Input, String> {
             let (conn, screen) = x11rb::connect(None).map_err(text)?;
             let root = conn.setup().roots[screen].root;
-            let start = conn.query_pointer(root).map_err(text)?.reply().map_err(text)?;
-            if u16::from(start.mask) & u16::from(KeyButMask::BUTTON1 | KeyButMask::BUTTON2 | KeyButMask::BUTTON3) != 0 {
-                return Err("a mouse button is already down (someone is using the pointer)".into());
+            let buttons = u16::from(KeyButMask::BUTTON1 | KeyButMask::BUTTON2 | KeyButMask::BUTTON3);
+            for _ in 0..100 {
+                let now = conn.query_pointer(root).map_err(text)?.reply().map_err(text)?;
+                if u16::from(now.mask) & buttons == 0 {
+                    return Ok(Input { conn, root, home: (now.root_x, now.root_y), down: false });
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
             }
-            Ok(Input { conn, root, home: (start.root_x, start.root_y), down: false })
+            Err("a mouse button stayed down for ten seconds (someone is using the pointer)".into())
         }
 
         fn fake(&self, kind: u8, detail: u8, x: i16, y: i16) -> Result<(), String> {
@@ -154,17 +161,24 @@ mod input {
             self.fake(MOTION, 0, at.dst_x, at.dst_y)
         }
 
-        /// Presses the left button where the pointer is, if `window` is what it is over.
-        pub fn press(&mut self, window: u32) -> Result<(), String> {
-            let chain = self.under_pointer()?;
-            if !chain.contains(&window) {
-                return Err(format!(
-                    "the editor's window ({window:#x}) is not under the pointer (the windows there: {chain:x?}); not clicking"
-                ));
+        /// Presses the left button at `(x, y)` of `window`, if the pointer is
+        /// still exactly there (after [`move_to`](Self::move_to)), `window`
+        /// is what it is over and no button is down. `Ok(false)`: not now
+        /// (another window covers the spot, or someone else moved or is
+        /// using the pointer); nothing was pressed.
+        pub fn press(&mut self, window: u32, x: i16, y: i16) -> Result<bool, String> {
+            let at = self.conn.translate_coordinates(window, self.root, x, y).map_err(text)?.reply().map_err(text)?;
+            let now = self.conn.query_pointer(self.root).map_err(text)?.reply().map_err(text)?;
+            let buttons = u16::from(KeyButMask::BUTTON1 | KeyButMask::BUTTON2 | KeyButMask::BUTTON3);
+            if (now.root_x, now.root_y) != (at.dst_x, at.dst_y)
+                || u16::from(now.mask) & buttons != 0
+                || !self.under_pointer()?.contains(&window)
+            {
+                return Ok(false);
             }
             self.fake(PRESS, 1, 0, 0)?;
             self.down = true;
-            Ok(())
+            Ok(true)
         }
 
         pub fn release(&mut self) -> Result<(), String> {
@@ -277,13 +291,49 @@ fn well_formed(calls: &[String]) -> bool {
     open.is_none()
 }
 
-/// Finds a control of the editor that takes a drag, by pressing on a grid
-/// of points of the editor's window until the host's handler has been told
-/// that a gesture began and has not been told that it ended. Returns with
-/// the button still held on that control, and the parameter ID it edits.
+/// Moves the pointer to `at` of `window` and presses there once the spot
+/// is free: the display is shared, so another client's window may cover it
+/// for a moment, or someone may move the pointer between the move and the
+/// press. Tries for up to five seconds; `Ok(false)` if the spot never was free.
+#[cfg(target_os = "linux")]
+fn press_at(input: &mut input::Input, window: u32, at: (i16, i16), host: &HostWindow, pump: &dyn Fn()) -> Result<bool, String> {
+    for _ in 0..25 {
+        input.move_to(window, at.0, at.1)?;
+        // The editor draws a frame with the pointer there first.
+        host.wait(Duration::from_millis(50), pump, |_| false);
+        if input.press(window, at.0, at.1)? {
+            return Ok(true);
+        }
+        host.wait(Duration::from_millis(150), pump, |_| false);
+    }
+    Ok(false)
+}
+
+/// The points the search presses, in order: a few vertical lines where a
+/// control panel usually is (so a control is normally found within a few
+/// presses), then every point of a 40 by 20 grid over the whole window.
+#[cfg(target_os = "linux")]
+fn candidates(size: (i32, i32)) -> Vec<(i16, i16)> {
+    let rows = || (30..size.1 - 12).step_by(20);
+    let mut points: Vec<(i16, i16)> = Vec::new();
+    for twelfths in [8, 10, 6, 4, 2, 11] {
+        points.extend(rows().map(|y| ((size.0 * twelfths / 12) as i16, y as i16)));
+    }
+    for y in rows() {
+        points.extend((20..size.0 - 12).step_by(40).map(|x| (x as i16, y as i16)));
+    }
+    points
+}
+
+/// Finds a control of the editor that takes a drag, by pressing on points
+/// of the editor's window until the host's handler has been told that a
+/// gesture began and has not been told that it ended. Returns with the
+/// button still held on that control, and the parameter ID it edits.
 ///
 /// Controls that act on a click (a button, a preset) answer the press with
 /// nothing, or with gestures that are already complete; those are let go.
+/// A point that is covered or disturbed by another user of the display is
+/// passed over, not an error: only finding no control at all is.
 #[cfg(target_os = "linux")]
 fn hold_a_control(
     window: u32,
@@ -300,35 +350,32 @@ fn hold_a_control(
         (!calls.iter().any(|l| *l == format!("end {last}"))).then_some(last)
     };
     let started = std::time::Instant::now();
-    let mut probes = 0;
-    let mut y = 30;
-    while y < size.1 - 12 {
-        let mut x = 20;
-        while x < size.0 - 12 {
-            if started.elapsed() > Duration::from_secs(150) {
-                return Err(format!("no control took a drag in {probes} presses over 150 s"));
-            }
-            input.move_to(window, x as i16, y as i16)?;
-            // The editor has to draw a frame with the pointer there first.
-            host.wait(Duration::from_millis(50), pump, |_| false);
-            input.press(window)?;
-            probes += 1;
-            if host.wait(Duration::from_millis(220), pump, |_| open_gesture().is_some()) {
-                let id = open_gesture().unwrap_or_default();
-                println!("AT-10 VST3 GUI: press {probes} at ({x}, {y}) holds the control of parameter {id}");
-                return Ok((input, id, (x as i16, y as i16)));
-            }
-            input.release()?;
-            // Whatever a click did there (a button, a preset load) is finished and forgotten before the next press.
-            host.wait(Duration::from_millis(60), pump, |_| false);
-            let calls = handler_calls(log);
-            assert!(well_formed(&calls), "a click at ({x}, {y}) left a gesture open or called the host off its thread: {calls:?}");
-            log.lock().unwrap().retain(|l| l.contains("Timer"));
-            x += 40;
+    let (mut presses, mut passed_over) = (0, 0);
+    for at in candidates(size) {
+        if started.elapsed() > Duration::from_secs(240) {
+            break;
         }
-        y += 20;
+        if !press_at(&mut input, window, at, host, pump)? {
+            passed_over += 1;
+            continue;
+        }
+        presses += 1;
+        if host.wait(Duration::from_millis(220), pump, |_| open_gesture().is_some()) {
+            let id = open_gesture().unwrap_or_default();
+            println!("AT-10 VST3 GUI: press {presses} at {at:?} holds the control of parameter {id} ({passed_over} points passed over)");
+            return Ok((input, id, at));
+        }
+        input.release()?;
+        // Whatever a click did there (a button, a preset load) is finished and forgotten before the next press.
+        host.wait(Duration::from_millis(60), pump, |_| false);
+        let calls = handler_calls(log);
+        assert!(well_formed(&calls), "a click at {at:?} left a gesture open or called the host off its thread: {calls:?}");
+        log.lock().unwrap().retain(|l| l.contains("Timer"));
     }
-    Err(format!("no control of the editor took a drag ({probes} presses over the whole window)"))
+    Err(format!(
+        "no control of the editor took a drag: {presses} presses in {:?}, {passed_over} points covered or disturbed by another user of the display",
+        started.elapsed()
+    ))
 }
 
 #[test]
@@ -450,9 +497,7 @@ fn view_embeds_resizes_and_tears_down_in_a_native_parent() {
                         let calls = handler_calls(&log);
                         assert!(well_formed(&calls) && calls.iter().filter(|l| l.starts_with("end ")).count() == 1, "{calls:?}");
                         log.lock().unwrap().retain(|l| l.contains("Timer"));
-                        input.move_to(child, at.0, at.1).expect("pointer motion");
-                        host.wait(Duration::from_millis(80), &pump, |_| false);
-                        input.press(child).expect("second press");
+                        assert!(press_at(&mut input, child, at, &host, &pump).expect("second press"), "the control's spot stayed covered");
                         assert!(
                             host.wait(Duration::from_secs(2), &pump, |_| handler_calls(&log).iter().any(|l| l.starts_with("begin "))),
                             "the second press started no gesture"
@@ -460,7 +505,10 @@ fn view_embeds_resizes_and_tears_down_in_a_native_parent() {
                         Some(input)
                     }
                     Err(why) => {
-                        assert!(!host_window::display_required(), "holding a control failed: {why}; host calls: {:?}", log.lock().unwrap());
+                        // The log is copied first: a guard that is alive while this panics would poison the
+                        // mutex, and the teardown (which logs) would then panic a second time and abort.
+                        let calls = log.lock().unwrap().clone();
+                        assert!(!host_window::display_required(), "holding a control failed: {why}; host calls: {calls:?}");
                         println!("NOT RUN: holding a control of the editor with the pointer: {why}");
                         log.lock().unwrap().retain(|l| l.contains("Timer"));
                         None

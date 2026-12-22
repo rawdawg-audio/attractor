@@ -782,3 +782,53 @@ pub fn run(args: &Args) -> Res<()> {
     }
     Ok(())
 }
+
+/// For `cargo xtask bench --package`: loads the packaged CLAP binary through
+/// `clap_entry`, sets `patch` with parameter events, holds `voices` notes
+/// from `first_key`, and returns the wall-clock time of each of `blocks`
+/// `process` calls of `block` frames at `rate`. With `automation`, eight
+/// points per block on six continuous parameters, as in the engine benchmark.
+pub fn time_clap(path: &Path, patch: &ParamValues, first_key: u8, voices: usize, rate: f64, block: usize, blocks: usize, automation: bool) -> Res<Vec<f64>> {
+    use at_core::params::{ParamId as P, DESCRIPTORS};
+    // SAFETY: loads the plugin binary the user asked to measure; a broken file fails to load.
+    let entry = unsafe { PluginEntry::load(path) }?;
+    let info = HostInfo::new("at-bench", "attractor", "https://example.invalid", "0")?;
+    let mut plugin = PluginInstance::<SmokeHost>::new(|_| Shared, |_| (), &entry, &CString::new(at_core::CLAP_ID)?, &info)?;
+    let cfg = PluginAudioConfiguration { sample_rate: rate, min_frames_count: 1, max_frames_count: block as u32 };
+    let mut proc_ = plugin.activate(|_, _| (), cfg)?.start_processing()?;
+    let (mut l, mut r) = (vec![0.0f32; block], vec![0.0f32; block]);
+    let mut out_ports = AudioPorts::with_capacity(2, 1);
+    let mut rng = at_core::analysis::Rng(1);
+    let moving = [P::Dynamics, P::Projection, P::Influence, P::Width, P::Sustain, P::OutputDb];
+    let mut times = Vec::with_capacity(blocks);
+    for b in 0..=blocks {
+        let mut ev_in = EventBuffer::new();
+        if b == 0 {
+            for d in DESCRIPTORS.iter() {
+                clap_event(&mut ev_in, 0, &EventKind::Param { id: d.id, plain: patch.get(d.id) });
+            }
+            for k in 0..voices {
+                ev_in.push(&NoteOnEvent::new(0, Pckn::from_raw(0, 0, (first_key as usize + k) as i16, k as i32), 1.0));
+            }
+        } else if automation {
+            for i in 0..8 {
+                for id in moving {
+                    clap_event(&mut ev_in, (i * block / 8) as u32, &EventKind::Param { id, plain: id.desc().to_plain(rng.unit()) });
+                }
+            }
+        }
+        let mut ev_out = EventBuffer::new();
+        let mut out_audio = out_ports
+            .with_output_buffers([AudioPortBuffer { latency: 0, channels: AudioPortBufferType::f32_output_only([&mut l[..], &mut r[..]]) }]);
+        let start = std::time::Instant::now();
+        proc_.process(&InputAudioBuffers::empty(), &mut out_audio, &InputEvents::from_buffer(&ev_in), &mut OutputEvents::from_buffer(&mut ev_out), None, None)?;
+        if b > 0 {
+            times.push(start.elapsed().as_secs_f64());
+        }
+    }
+    if l.iter().chain(r.iter()).any(|x| !x.is_finite() || x.abs() > at_core::engine::CEILING) || l.iter().all(|x| *x == 0.0) {
+        return Err("the plugin's output during the benchmark was silent or out of bounds".into());
+    }
+    plugin.deactivate(proc_.stop_processing());
+    Ok(times)
+}

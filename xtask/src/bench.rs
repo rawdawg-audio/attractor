@@ -163,6 +163,11 @@ pub fn cpu_model() -> String {
         .unwrap_or_else(|| "unknown CPU".into())
 }
 
+/// The machine's load average as the kernel reports it (Linux), or a note that it is not available.
+fn load_average() -> String {
+    std::fs::read_to_string("/proc/loadavg").map(|s| s.split_whitespace().take(3).collect::<Vec<_>>().join(" ")).unwrap_or_else(|_| "not available".into())
+}
+
 /// The CPUs the scheduler may run this process on (Linux), as the kernel prints the list.
 fn cpu_affinity() -> Option<String> {
     let status = std::fs::read_to_string("/proc/self/status").ok()?;
@@ -187,7 +192,8 @@ fn worst(rate: f64, block: usize, voices: usize, load: Load) -> Case {
         Load::Steals => ", a steal every block",
         Load::Burst => ", 4096 events per block",
     };
-    Case { name: format!("Thomas Orbit, capped{what}"), rate, block, voices, patch: patch(Model::Thomas, Mode::Orbit, 4.0), key: 72, load }
+    // C7 and up at Rate 4 is over Thomas's cap at every supported sample rate.
+    Case { name: format!("Thomas Orbit, capped{what}"), rate, block, voices, patch: patch(Model::Thomas, Mode::Orbit, 4.0), key: 96, load }
 }
 
 fn cases() -> Vec<Case> {
@@ -201,7 +207,8 @@ fn cases() -> Vec<Case> {
                 block: 256,
                 voices,
                 patch: patch(model, Mode::Orbit, 4.0),
-                key: 72,
+                // Lorenz reaches its cap only from E7 up at Rate 4 (P·f·Rate > 3840).
+                key: if model == Model::Lorenz { 100 } else { 72 },
                 load: Load::Steady,
             });
             v.push(Case {
@@ -286,6 +293,8 @@ pub fn bench(args: &Args) -> Res<()> {
     if let Some(cpus) = cpu_affinity() {
         let _ = writeln!(out, "* CPUs this run was allowed on: {cpus}");
     }
+    let load_at_start = load_average();
+    let _ = writeln!(out, "* Load average of the machine when the run started (1, 5, 15 minutes): {load_at_start}");
     let _ = writeln!(
         out,
         "* Compiler: Rust {} (release profile: opt-level 3, thin LTO), target `{}`",
@@ -325,6 +334,37 @@ pub fn bench(args: &Args) -> Res<()> {
         row(&mut out, &case, &stats);
         let _ = writeln!(out, "<!-- steals in the burst run: {} -->", stats.steals);
     }
+    if let Some(package) = args.get("--package") {
+        let clap = std::path::Path::new(package).join("Attractor.clap");
+        let _ = writeln!(out, "\n## Through the real CLAP entry point of the packaged binary\n");
+        let _ = writeln!(
+            out,
+            "`{}` loaded with `dlopen` and driven through `clap_entry` → factory → `process` (clack-host), 48 kHz, 256-frame\nblocks: the adapter's event translation, parameter publishing, meter and note-end handling are inside the timed\ncall. The editor is closed, so telemetry is off. The VST3 entry point was **not** timed (NOT RUN): its processing path\nis the same engine call behind a different event translation, and `abi-smoke` checks that its audio is bit-identical.\n",
+            clap.display()
+        );
+        out.push_str(HEADER);
+        for (model, mode, rate_param, key, load) in [
+            (Model::Thomas, Mode::Orbit, 4.0, 72u8, Load::Steady),
+            (Model::Thomas, Mode::Orbit, 4.0, 72, Load::Automation),
+            (Model::Lorenz, Mode::Orbit, 4.0, 100, Load::Steady),
+            (Model::Rossler, Mode::Tuned, 1.0, 57, Load::Steady),
+        ] {
+            let p = patch(model, mode, rate_param);
+            let blocks = ((48_000.0 * seconds) as usize / 256).max(10);
+            let mut times = crate::abi::time_clap(&clap, &p, key, 8, 48_000.0, 256, blocks, load == Load::Automation)?;
+            let budget = 256.0 / 48_000.0;
+            let over = times.iter().filter(|t| **t > budget).count();
+            let mean = times.iter().sum::<f64>() / times.len() as f64;
+            times.sort_by(f64::total_cmp);
+            let q = |f: f64| times[((times.len() - 1) as f64 * f) as usize];
+            let stats = Stats { blocks, mean, p50: q(0.50), p95: q(0.95), p99: q(0.99), p999: q(0.999), max: *times.last().unwrap(), over, capped: 0, steals: 0 };
+            let name = format!("CLAP ABI: {} {}{}", model.name(), mode.name(), if load == Load::Automation { ", dense automation" } else { "" });
+            let case = Case { name, rate: 48_000.0, block: 256, voices: 8, patch: p, key, load };
+            row(&mut out, &case, &stats);
+            eprintln!("{:44}  48 kHz block  256 voices 8: p99 {:7.1} µs", case.name, stats.p99 * 1e6);
+        }
+        let _ = writeln!(out, "\n(The rate-limited column is not read through the ABI and shows 0 in this table.)");
+    }
     let mut target_met = None;
     if target_minutes > 0.0 {
         let case = worst(48_000.0, 256, 8, Load::Automation);
@@ -351,6 +391,11 @@ pub fn bench(args: &Args) -> Res<()> {
             verdict(stats.over == 0)
         );
     }
+    let _ = writeln!(
+        out,
+        "\nLoad average when the run ended: {}. Other work on the machine during a run shows up in the upper percentiles and in\nthe count of blocks over the deadline; a run with a load average well above 1 is not a measurement of the plugin alone.",
+        load_average()
+    );
     match args.get("--out") {
         Some(path) => {
             std::fs::write(path, &out)?;
