@@ -12,9 +12,15 @@
 //! host's message pump; on X11 `baseview` services the child window's own
 //! connection.
 
+pub mod library;
 pub mod port;
+pub mod theme;
+pub mod ui;
+pub mod window;
 
 pub use port::{HostPort, LoopbackPort, PortEvent};
+pub use ui::EditorUi;
+pub use window::{EditorWindow, HostHooks, ParentWindow};
 
 /// Initial logical size of the editor (TDD §8).
 pub const INITIAL_SIZE: (u32, u32) = (1040, 660);
