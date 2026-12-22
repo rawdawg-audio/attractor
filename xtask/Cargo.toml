@@ -11,11 +11,6 @@ publish.workspace = true
 at-core.workspace = true
 hound.workspace = true
 sha2 = "=0.11.3"
-libloading = "=0.9.1"
-vst3 = "=0.3.0"
-clack-host = "=0.2.0"
-clack-extensions = { version = "=0.2.0", features = ["clack-host", "audio-ports", "note-ports", "params", "state"] }
-attractor-vst3 = { path = "../crates/vst3" }
 
 [lints]
 workspace = true
