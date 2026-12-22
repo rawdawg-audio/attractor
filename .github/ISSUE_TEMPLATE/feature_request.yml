@@ -1,0 +1,45 @@
+name: Feature request
+description: Suggest something Attractor should do.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Attractor is one instrument built on one idea (three dynamical systems, integrated in real
+        time and heard directly or through a tuned carrier), not a general synthesizer: the best requests describe the sound or the playing experience you
+        want, not a setting. Version 0.1 deliberately has no effects, filters, sequencer, MPE,
+        unison, microtonal tuning or further models. Parameter IDs and saved sessions stay compatible, so new
+        controls are added carefully.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The sound or workflow you are after, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help?
+      description: How you imagine it sounding or working. References to records or instruments are welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you tried
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Sound (the systems, Orbit and Tuned, envelope)
+        - Playing (notes, velocity, pedals, pitch bend, MIDI)
+        - Presets
+        - Editor (controls, phase portrait, scope, meters)
+        - Automation and host integration
+        - Preset files and sessions
+        - Platforms, formats and packaging
+        - Other

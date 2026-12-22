@@ -1,0 +1,140 @@
+# Release dry run: LOCAL REPLAY, not the workflow
+
+This is a replay on the development machine of the steps .github/workflows/release.yml runs for a
+manual dispatch with bump=patch and dry_run=true, in a disposable clone. It is NOT a run of the
+workflow: GitHub's runners, the Windows job, the check for a green CI run on the commit (GitHub API)
+and the publish job were not exercised. No tag was created, nothing was pushed or published.
+
+date: 2026-12-22T07:48:05Z
+source: git clone of /home/leonardo/GitHub/attractor at 6d3475c590c24d2ed4d36402402ec479f733173d, plus the files not yet committed there
+        (copied in: xtask/, scripts/, Cargo.lock, THIRD-PARTY-NOTICES.md, .github/)
+build directory: CARGO_TARGET_DIR=/home/leonardo/GitHub/attractor/target-pkg (shared with the gate run; the clone has no target/ of its own
+                 except target/release-archives and target/release-smoke, which archive.sh writes)
+
+$ git clone --quiet --no-hardlinks /home/leonardo/GitHub/attractor attractor && cd attractor && git rev-parse HEAD && git status --short | wc -l
+6d3475c590c24d2ed4d36402402ec479f733173d
+0
+[exit status 0]
+
+$ git status --short
+ M Cargo.lock
+ M scripts/test_release_scripts.py
+ M xtask/Cargo.toml
+ M xtask/src/main.rs
+?? THIRD-PARTY-NOTICES.md
+?? scripts/__pycache__/
+?? scripts/mutation_check.py
+?? scripts/rawdawg_drive.py
+?? scripts/rawdawg_journey.py
+?? xtask/src/abi.rs
+?? xtask/src/package.rs
+[exit status 0]
+
+$ EVENT_NAME=workflow_dispatch INPUT_BUMP=patch INPUT_DRY_RUN=true SHA=$(git rev-parse HEAD) GITHUB_OUTPUT=/tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/release-replay/outputs.txt bash scripts/release/resolve_version.sh && cat /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/release-replay/outputs.txt
+Base 0.1.0, bump patch -> 0.1.1; building 6d3475c590c24d2ed4d36402402ec479f733173d (dry run: true).
+tag=v0.1.1
+version=0.1.1
+ref=6d3475c590c24d2ed4d36402402ec479f733173d
+sha=6d3475c590c24d2ed4d36402402ec479f733173d
+prerelease=false
+dry_run=true
+[exit status 0]
+
+(resolved version: 0.1.1, tag name that a real release would create: v0.1.1)
+
+$ echo '[]' | python3 scripts/release/check_ci.py --sha $(git rev-parse HEAD); echo "exit status $? of check_ci.py with no CI run for this commit: a real release stops here until CI is green on the commit"
+::error::no CI run for 6d3475c590c24d2ed4d36402402ec479f733173d. Push the commit (or wait for its CI run) and release once CI is green.
+exit status 1 of check_ci.py with no CI run for this commit: a real release stops here until CI is green on the commit
+[exit status 0]
+
+$ bash scripts/release/stamp_version.sh 0.1.1 && git diff --stat -- Cargo.toml Cargo.lock
+    Updating attractor-vst3 v0.1.0 (/tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/release-replay/attractor/crates/vst3) -> v0.1.1
+    Updating xtask v0.1.0 (/tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/release-replay/attractor/xtask) -> v0.1.1
+note: pass `--verbose` to see 1 unchanged dependencies behind latest
+Cargo.lock: only the workspace crates' versions changed (now 0.1.1).
+Stamped version 0.1.1.
+ Cargo.lock | 15 ++++++++++-----
+ Cargo.toml |  2 +-
+ 2 files changed, 11 insertions(+), 6 deletions(-)
+[exit status 0]
+
+$ cargo xtask package
+   Compiling attractor-clap v0.1.1 (/tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/release-replay/attractor/crates/clap)
+    Finished `release` profile [optimized] target(s) in 14.18s
+packaged /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/release-replay/attractor/dist/attractor-0.1.1-linux-x86_64
+a280a2a2948935e402a9510999261a48d804bacc89e5146ac6ec5c6362922bcd  Attractor.clap
+72de41745655608389379877396828f7af47c4f5d7fcd586a690d3cac312db36  Attractor.vst3/Contents/x86_64-linux/Attractor.so
+abca748ce176cae5c104d07567b64d15912d8ef7bfc84f8ea1ff6699d463c233  INSTALL.txt
+8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef  LICENSE
+7d61efc21d05f360ce0216af477c7a9e8c38cd2af468d1d0bb28ca127c7f4cf8  THIRD-PARTY-NOTICES.md
+[exit status 0]
+
+$ bash scripts/release/archive.sh 0.1.1 linux
+total 6276
+-rw-r--r-- 1 leonardo leonardo 6425342 Dec 22 04:49 attractor-0.1.1-linux-x86_64.tar.gz
+Attractor.clap: OK
+Attractor.vst3/Contents/x86_64-linux/Attractor.so: OK
+INSTALL.txt: OK
+LICENSE: OK
+THIRD-PARTY-NOTICES.md: OK
+    Finished `release` profile [optimized] target(s) in 0.31s
+     Running `/home/leonardo/GitHub/attractor/target-pkg/release/xtask abi-smoke --package target/release-smoke/attractor-0.1.1-linux-x86_64 --expect-version 0.1.1`
+PACKAGE target/release-smoke/attractor-0.1.1-linux-x86_64
+  ok  exactly the payload, every checksum matches, named for version 0.1.1
+CLAP  target/release-smoke/attractor-0.1.1-linux-x86_64/Attractor.clap
+  ok  clap_entry exported and initialised
+  ok  one plugin, id com.leo-aa88.attractor, version 0.1.1, features ["instrument", "synthesizer", "stereo"]
+  ok  no audio input, one note input (CLAP + MIDI), one stereo output, 14 schema parameters, latency 16 frames
+  ok  native notes, sample-offset automation, pedal, bend and release: 24000 frames, peak 0.1327, bit-identical to the engine
+  ok  after the performance: the saved state is the canonical core document with the expected patch
+[CLAP_PLUGIN_ERROR] not a valid document: EOF while parsing an object at line 1 column 57
+  ok  after a rejected load: the saved state is the canonical core document with the expected patch
+  ok  a note after reloading another state: 12000 frames, peak 0.1764, bit-identical to the engine
+VST3  target/release-smoke/attractor-0.1.1-linux-x86_64/Attractor.vst3/Contents/x86_64-linux/Attractor.so
+  ok  ModuleEntry / ModuleExit exported
+  ok  GetPluginFactory: 2 classes with the recorded class IDs, version 0.1.1, sub-categories Instrument|Synth
+  ok  no audio input, one event input, one stereo output, 14 parameters + 80 hidden MIDI controllers, IMidiMapping, latency 16 samples
+  ok  native notes, sample-offset automation, mapped pedal and bend, release: 24000 frames, peak 0.1327, bit-identical to the engine
+  ok  after the performance: the saved state is the canonical core document with the expected patch
+  ok  after a rejected load: the saved state is the canonical core document with the expected patch
+  ok  a note after reloading another state: 12000 frames, peak 0.1764, bit-identical to the engine
+ABI smoke test passed
+Archive target/release-archives/attractor-0.1.1-linux-x86_64.tar.gz passed its smoke test.
+[exit status 0]
+
+$ sha256sum target/release-archives/*.tar.gz && tar -tzf target/release-archives/*.tar.gz
+9443996dd79c9c0480bbd13e64fa8fc30638c47b7a641b8ef597dbbfa71d3dd3  target/release-archives/attractor-0.1.1-linux-x86_64.tar.gz
+attractor-0.1.1-linux-x86_64/
+attractor-0.1.1-linux-x86_64/Attractor.vst3/
+attractor-0.1.1-linux-x86_64/Attractor.vst3/Contents/
+attractor-0.1.1-linux-x86_64/Attractor.vst3/Contents/x86_64-linux/
+attractor-0.1.1-linux-x86_64/Attractor.vst3/Contents/x86_64-linux/Attractor.so
+attractor-0.1.1-linux-x86_64/Attractor.clap
+attractor-0.1.1-linux-x86_64/SHA256SUMS
+attractor-0.1.1-linux-x86_64/LICENSE
+attractor-0.1.1-linux-x86_64/INSTALL.txt
+attractor-0.1.1-linux-x86_64/THIRD-PARTY-NOTICES.md
+[exit status 0]
+
+$ bash scripts/release/notes.sh 0.1.1 v0.1.1 rawdawg-audio/attractor
+
+Each archive holds `Attractor.clap`, the `Attractor.vst3` bundle, the licence,
+the third-party notices and `INSTALL.txt`. No administrator rights are needed:
+
+| | CLAP | VST3 |
+|---|---|---|
+| Ubuntu | `~/.clap/` | `~/.vst3/` |
+| Windows | `%LOCALAPPDATA%\Programs\Common\CLAP\` | `%LOCALAPPDATA%\Programs\Common\VST3\` |
+
+Copy the two items there, rescan plugins in your host and add Attractor as an instrument.
+Verify the downloads with `sha256sum -c SHA256SUMS.txt`. See the
+[user guide](https://github.com/rawdawg-audio/attractor/blob/v0.1.1/docs/USER_GUIDE.md).
+[exit status 0]
+
+$ git tag -l | wc -l; git -C /home/leonardo/GitHub/attractor tag -l | wc -l; git -C /home/leonardo/GitHub/attractor status --short -- Cargo.toml | wc -l
+0
+0
+0
+[exit status 0]
+
+(the three numbers above: tags in the clone, tags in the repository, changes to the repository's Cargo.toml: all 0)

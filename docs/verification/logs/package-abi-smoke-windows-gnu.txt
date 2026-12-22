@@ -1,0 +1,72 @@
+# Package and ABI smoke test, Windows (gnu build)
+
+Windows (gnu build): binaries cross-built on WSL2 for x86_64-pc-windows-gnu with MinGW-w64 and run on this
+machine's Windows through WSL interop. This is NOT the MSVC build that CI makes and a release ships.
+
+date: 2026-12-22T07:49:53Z
+commit: 6d3475c590c24d2ed4d36402402ec479f733173d plus uncommitted work
+Windows: Microsoft Windows 10.0.26300.10251 (as `cmd.exe /c ver` reports it)
+toolchain: rustc 1.99.0 (b940084d7 2026-09-28), x86_64-w64-mingw32-gcc (GCC) 16.2.0
+
+$ cargo clippy --workspace --all-targets --locked --target x86_64-pc-windows-gnu -- -D warnings
+    Checking attractor-vst3 v0.1.0 (/home/leonardo/GitHub/attractor/crates/vst3)
+    Checking attractor-clap v0.1.0 (/home/leonardo/GitHub/attractor/crates/clap)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 30.91s
+[exit status 0]
+
+$ cargo xtask package --target x86_64-pc-windows-gnu
+   Compiling attractor-clap v0.1.0 (/home/leonardo/GitHub/attractor/crates/clap)
+    Finished `release` profile [optimized] target(s) in 56.35s
+packaged /home/leonardo/GitHub/attractor/dist/attractor-0.1.0-windows-x86_64
+f2b1e41ffdca2705120b122381f75245d7f836eda2eda46fa775eaa2796a5803  Attractor.clap
+299eff14b008efdf029fb523db82ee50c3fd1f1af78e8cbe7ad8f65f0fa41205  Attractor.vst3/Contents/x86_64-win/Attractor.vst3
+abca748ce176cae5c104d07567b64d15912d8ef7bfc84f8ea1ff6699d463c233  INSTALL.txt
+8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef  LICENSE
+7d61efc21d05f360ce0216af477c7a9e8c38cd2af468d1d0bb28ca127c7f4cf8  THIRD-PARTY-NOTICES.md
+[exit status 0]
+
+$ cd dist/attractor-0.1.0-windows-x86_64 && sha256sum -c SHA256SUMS
+Attractor.clap: OK
+Attractor.vst3/Contents/x86_64-win/Attractor.vst3: OK
+INSTALL.txt: OK
+LICENSE: OK
+THIRD-PARTY-NOTICES.md: OK
+[exit status 0]
+
+$ cargo build --release --locked -p xtask --target x86_64-pc-windows-gnu
+   Compiling sha2 v0.11.3
+    Finished `release` profile [optimized] target(s) in 12.63s
+[exit status 0]
+
+$ /home/leonardo/GitHub/attractor/target-pkg/x86_64-pc-windows-gnu/release/xtask.exe abi-smoke --package dist/attractor-0.1.0-windows-x86_64 --expect-version 0.1.0
+PACKAGE dist/attractor-0.1.0-windows-x86_64
+  ok  exactly the payload, every checksum matches, named for version 0.1.0
+CLAP  dist/attractor-0.1.0-windows-x86_64\Attractor.clap
+  ok  clap_entry exported and initialised
+  ok  one plugin, id com.leo-aa88.attractor, version 0.1.0, features ["instrument", "synthesizer", "stereo"]
+  ok  no audio input, one note input (CLAP + MIDI), one stereo output, 14 schema parameters, latency 16 frames
+  ok  native notes, sample-offset automation, pedal, bend and release: 24000 frames, peak 0.1327, bit-identical to the engine
+  ok  after the performance: the saved state is the canonical core document with the expected patch
+[CLAP_PLUGIN_ERROR] not a valid document: EOF while parsing an object at line 1 column 57
+  ok  after a rejected load: the saved state is the canonical core document with the expected patch
+  ok  a note after reloading another state: 12000 frames, peak 0.1764, bit-identical to the engine
+VST3  dist/attractor-0.1.0-windows-x86_64\Attractor.vst3\Contents\x86_64-win\Attractor.vst3
+  ok  InitDll / ExitDll exported
+  ok  GetPluginFactory: 2 classes with the recorded class IDs, version 0.1.0, sub-categories Instrument|Synth
+  ok  no audio input, one event input, one stereo output, 14 parameters + 80 hidden MIDI controllers, IMidiMapping, latency 16 samples
+  ok  native notes, sample-offset automation, mapped pedal and bend, release: 24000 frames, peak 0.1327, bit-identical to the engine
+  ok  after the performance: the saved state is the canonical core document with the expected patch
+  ok  after a rejected load: the saved state is the canonical core document with the expected patch
+  ok  a note after reloading another state: 12000 frames, peak 0.1764, bit-identical to the engine
+ABI smoke test passed
+[exit status 0]
+
+$ /home/leonardo/GitHub/attractor/target-pkg/x86_64-pc-windows-gnu/release/xtask.exe abi-smoke --package dist/attractor-0.1.0-windows-x86_64 --expect-version 9.9.9; echo "exit code $? (3 = not this package)"
+xtask abi-smoke: the package directory is called `attractor-0.1.0-windows-x86_64`, expected `attractor-9.9.9-windows-x86_64`
+exit code 3 (3 = not this package)
+[exit status 0]
+
+
+NOT RUN on Windows: `cargo xtask install` (it would write to the owner's live %LOCALAPPDATA% unless redirected; the
+install logic is covered by xtask's unit tests, which ran as a Windows executable in cargo-test-windows-gnu.txt),
+the release `.zip` (made by the workflow's Windows job with 7z), and anything built with MSVC.

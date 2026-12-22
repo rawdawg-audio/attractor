@@ -1,0 +1,174 @@
+# Run A: both formats (2026-12-22). Exit status 3: the CLAP half was disturbed (the desktop's pointer was moved
+# by another source before the drag in the editor), the VST3 half passed 20 of 20 checks.
+# Command: python3 scripts/rawdawg_journey.py --rawdawg-bin <rawDAWg build>/rawdawg --rawdawg-src <rawDAWg clone at 15e35b3> --package <bundles> --scratch <scratch> --out <shots> --event-horizon "<event-horizon>/dist/event-horizon-0.1.0-linux-x86_64/Event Horizon.clap"
+
+$ <rawDAWg build>/rawdawg --version
+$ git -C <rawDAWg> rev-parse HEAD
+$ git -C <rawDAWg> status --porcelain
+host: rawdawg 0.1.0, built from 15e35b3aca40d8b90afda003742735de00720123 (clean checkout)
+
+== 1. copy the bundles into the scratch plugin folders and scan
+$ <rawDAWg build>/rawdawg --scan-plugins --catalog <scratch>/catalog.json
+  scanned clap com.leo-aa88.attractor 'Attractor' 0.1.0 vendor leo-aa88 instrument=True effect=False gui=True
+  scanned clap com.leo-aa88.event-horizon 'Event Horizon' 0.1.0 vendor leo-aa88 instrument=False effect=True gui=True
+  scanned vst3 1CD9111E93BB470FB82722B8B3ABC044 'Attractor' 0.1.0 vendor leo-aa88 instrument=True effect=False gui=True
+  ok   nothing quarantined
+  ok   clap Attractor is listed as an instrument with an editor, not an effect
+  ok   clap name, vendor and version are the declared ones
+  ok   vst3 Attractor is listed as an instrument with an editor, not an effect
+  ok   vst3 name, vendor and version are the declared ones
+  ok   Event Horizon scanned as an effect
+
+== projects: rawDAWg's demo with Attractor as the instrument, state Lorenz / Orbit / Dynamics 0.4
+
+== 2. offline render (host finding: are third-party instruments in it?)
+$ <rawDAWg build>/rawdawg --headless-render <scratch>/projects/base.rawdawg --output <scratch>/base.wav --mode pattern --tail 2
+  rendered 192000 frames at 48000 Hz to <scratch>/base.wav (peak 0.340, clipped 0, nonfinite blocks 0, dropped events 0, 90.9x realtime)
+  ok   headless render of base exits 0
+$ <rawDAWg build>/rawdawg --headless-render <scratch>/projects/offline-clap.rawdawg --output <scratch>/offline-clap.wav --mode pattern --tail 2
+  rendered 192000 frames at 48000 Hz to <scratch>/offline-clap.wav (peak 0.000, clipped 0, nonfinite blocks 0, dropped events 0, 244.4x realtime)
+  ok   headless render of offline-clap exits 0
+$ <rawDAWg build>/rawdawg --headless-render <scratch>/projects/offline-vst3.rawdawg --output <scratch>/offline-vst3.wav --mode pattern --tail 2
+  rendered 192000 frames at 48000 Hz to <scratch>/offline-vst3.wav (peak 0.000, clipped 0, nonfinite blocks 0, dropped events 0, 281.2x realtime)
+  ok   headless render of offline-vst3 exits 0
+  ok   the native synth is in the offline render (peak 0.34)
+  FINDING: offline render with Attractor as the instrument is silent, exit 0 (clap peak 0.0, vst3 peak 0.0)
+
+== 3. clap: open with saved state, open the editor, edit in the editor, play a chord, stop, save
+  movewin: 'Attractor — Synth' rests at (866, 277)
+  disturbed: before drag:742,129,790,129: the pointer is at (240, 702), this script put it at (1608, 406)
+  disturbed: drag:742,129,790,129: the window aimed at (0xc00003) is not under the pointer (['0x2000c7']); not clicking
+  ok   rawDAWg driven through live-clap.rawdawg (advanced)
+  ok   the editor opened as a 1040x660 child of the host's window
+  ok   master meter is dark before playback (0 lit pixels)
+  ok   master meter shows level while the pattern plays Attractor (1236 lit pixels)
+  FAIL the editor's Dynamics value changed with the drag
+  FAIL the host's parameter list followed the editor's edit
+  ok   while playing, the editor's own level meters are lit (meter-row bright pixels 39 idle, 976 playing)
+  observed: the editor's phase portrait does not change between two grabs 0.4 s apart while playing (read the screenshots for what it shows)
+  ok   2.5 s after Stop the master meter is dark again (the notes ended with the host's note-offs) (0 lit pixels)
+  ok   after Stop the editor's portrait is still (two grabs 0.5 s apart are identical)
+  FAIL the project was saved by the host (revision 0)
+  FAIL the saved plugin state holds the editor's edit and the rest of the patch ((model, mode, dynamics) {'clap_state_b64': (0, 0, 0.4)})
+
+== 4. clap: reopen, check the editor, edit in the host's parameter list, play, stop, save
+  movewin: 'Attractor — Synth' rests at (866, 277)
+  ok   rawDAWg driven through live-clap.rawdawg (advanced)
+  ok   after reopening, the editor's Dynamics value is the one saved (pixel-identical to before the save)
+  observed: the reopened editor's preview portrait is pixel-identical to the one before the save
+  ok   the editor's Dynamics value follows the host's parameter change
+  ok   the reopened project plays again, and Stop ends it again (1206 lit pixels playing, 0 after Stop)
+  FAIL the saved plugin state holds the host's edit (revision 1, (model, mode, dynamics) {'clap_state_b64': (0, 0, 0.20000000298023224)})
+  saved (model, mode, dynamics) after the editor edit: {'clap_state_b64': (0, 0, 0.4)}; after the host edit: {'clap_state_b64': (0, 0, 0.20000000298023224)}
+  ok   rawDAWg driven through live-clap.rawdawg (mixer)
+
+== 5. clap: Attractor through Event Horizon as an insert
+  ok   rawDAWg driven through routed-clap.rawdawg (mixer)
+  ok   insert strip (after Event Horizon): dark when idle, level while playing (0 -> 1944 lit pixels)
+  ok   master strip: dark when idle, level while playing (0 -> 1944 lit pixels)
+
+== 3. vst3: open with saved state, open the editor, edit in the editor, play a chord, stop, save
+  movewin: 'Attractor — Synth' rests at (866, 277)
+  ok   rawDAWg driven through live-vst3.rawdawg (advanced)
+  ok   the editor opened as a 1040x660 child of the host's window
+  ok   master meter is dark before playback (0 lit pixels)
+  ok   master meter shows level while the pattern plays Attractor (1226 lit pixels)
+  ok   the editor's Dynamics value changed with the drag
+  ok   the host's parameter list followed the editor's edit
+  ok   while playing, the editor's own level meters are lit (meter-row bright pixels 39 idle, 980 playing)
+  observed: the editor's phase portrait changes between two grabs 0.4 s apart while playing (read the screenshots for what it shows)
+  ok   2.5 s after Stop the master meter is dark again (the notes ended with the host's note-offs) (0 lit pixels)
+  ok   after Stop the editor's portrait is still (two grabs 0.5 s apart are identical)
+  ok   the project was saved by the host (revision 1)
+  ok   the saved plugin state holds the editor's edit and the rest of the patch ((model, mode, dynamics) {'vst3_component_b64': (0, 0, 0.800000011920929), 'vst3_controller_b64': (0, 0, 0.8)})
+
+== 4. vst3: reopen, check the editor, edit in the host's parameter list, play, stop, save
+  movewin: 'Attractor — Synth' rests at (866, 277)
+  ok   rawDAWg driven through live-vst3.rawdawg (advanced)
+  ok   after reopening, the editor's Dynamics value is the one saved (pixel-identical to before the save)
+  observed: the reopened editor's preview portrait is not pixel-identical to the one before the save
+  ok   the editor's Dynamics value follows the host's parameter change
+  ok   the reopened project plays again, and Stop ends it again (1216 lit pixels playing, 0 after Stop)
+  ok   the saved plugin state holds the host's edit (revision 2, (model, mode, dynamics) {'vst3_component_b64': (0, 0, 0.20000000298023224), 'vst3_controller_b64': (0, 0, 0.20000000298023224)})
+  saved (model, mode, dynamics) after the editor edit: {'vst3_component_b64': (0, 0, 0.800000011920929), 'vst3_controller_b64': (0, 0, 0.8)}; after the host edit: {'vst3_component_b64': (0, 0, 0.20000000298023224), 'vst3_controller_b64': (0, 0, 0.20000000298023224)}
+  ok   rawDAWg driven through live-vst3.rawdawg (mixer)
+
+== 5. vst3: Attractor through Event Horizon as an insert
+  ok   rawDAWg driven through routed-vst3.rawdawg (mixer)
+  ok   insert strip (after Event Horizon): dark when idle, level while playing (0 -> 1928 lit pixels)
+  ok   master strip: dark when idle, level while playing (0 -> 1928 lit pixels)
+
+tally (ok / failed): setup 6/0, offline 4/0, clap 15/5, vst3 20/0
+
+DISTURBED: the pointer was moved by another source 2 time(s); 5 failed checks. Repeat the run.
+exit status 3
+
+# Run B: the CLAP half repeated (--formats clap, otherwise the same command). Exit status 0, 20 of 20 CLAP checks.
+
+$ <rawDAWg build>/rawdawg --version
+$ git -C <rawDAWg> rev-parse HEAD
+$ git -C <rawDAWg> status --porcelain
+host: rawdawg 0.1.0, built from 15e35b3aca40d8b90afda003742735de00720123 (clean checkout)
+
+== 1. copy the bundles into the scratch plugin folders and scan
+$ <rawDAWg build>/rawdawg --scan-plugins --catalog <scratch>/catalog.json
+  scanned clap com.leo-aa88.attractor 'Attractor' 0.1.0 vendor leo-aa88 instrument=True effect=False gui=True
+  scanned clap com.leo-aa88.event-horizon 'Event Horizon' 0.1.0 vendor leo-aa88 instrument=False effect=True gui=True
+  scanned vst3 1CD9111E93BB470FB82722B8B3ABC044 'Attractor' 0.1.0 vendor leo-aa88 instrument=True effect=False gui=True
+  ok   nothing quarantined
+  ok   clap Attractor is listed as an instrument with an editor, not an effect
+  ok   clap name, vendor and version are the declared ones
+  ok   vst3 Attractor is listed as an instrument with an editor, not an effect
+  ok   vst3 name, vendor and version are the declared ones
+  ok   Event Horizon scanned as an effect
+
+== projects: rawDAWg's demo with Attractor as the instrument, state Lorenz / Orbit / Dynamics 0.4
+
+== 2. offline render (host finding: are third-party instruments in it?)
+$ <rawDAWg build>/rawdawg --headless-render <scratch>/projects/base.rawdawg --output <scratch>/base.wav --mode pattern --tail 2
+  rendered 192000 frames at 48000 Hz to <scratch>/base.wav (peak 0.340, clipped 0, nonfinite blocks 0, dropped events 0, 201.2x realtime)
+  ok   headless render of base exits 0
+$ <rawDAWg build>/rawdawg --headless-render <scratch>/projects/offline-clap.rawdawg --output <scratch>/offline-clap.wav --mode pattern --tail 2
+  rendered 192000 frames at 48000 Hz to <scratch>/offline-clap.wav (peak 0.000, clipped 0, nonfinite blocks 0, dropped events 0, 535.5x realtime)
+  ok   headless render of offline-clap exits 0
+$ <rawDAWg build>/rawdawg --headless-render <scratch>/projects/offline-vst3.rawdawg --output <scratch>/offline-vst3.wav --mode pattern --tail 2
+  rendered 192000 frames at 48000 Hz to <scratch>/offline-vst3.wav (peak 0.000, clipped 0, nonfinite blocks 0, dropped events 0, 592.5x realtime)
+  ok   headless render of offline-vst3 exits 0
+  ok   the native synth is in the offline render (peak 0.34)
+  FINDING: offline render with Attractor as the instrument is silent, exit 0 (clap peak 0.0, vst3 peak 0.0)
+
+== 3. clap: open with saved state, open the editor, edit in the editor, play a chord, stop, save
+  movewin: 'Attractor — Synth' rests at (866, 277)
+  ok   rawDAWg driven through live-clap.rawdawg (advanced)
+  ok   the editor opened as a 1040x660 child of the host's window
+  ok   master meter is dark before playback (0 lit pixels)
+  ok   master meter shows level while the pattern plays Attractor (1246 lit pixels)
+  ok   the editor's Dynamics value changed with the drag
+  ok   the host's parameter list followed the editor's edit
+  ok   while playing, the editor's own level meters are lit (meter-row bright pixels 39 idle, 1009 playing)
+  observed: the editor's phase portrait changes between two grabs 0.4 s apart while playing (read the screenshots for what it shows)
+  ok   2.5 s after Stop the master meter is dark again (the notes ended with the host's note-offs) (0 lit pixels)
+  ok   after Stop the editor's portrait is still (two grabs 0.5 s apart are identical)
+  ok   the project was saved by the host (revision 1)
+  ok   the saved plugin state holds the editor's edit and the rest of the patch ((model, mode, dynamics) {'clap_state_b64': (0, 0, 0.8)})
+
+== 4. clap: reopen, check the editor, edit in the host's parameter list, play, stop, save
+  movewin: 'Attractor — Synth' rests at (866, 277)
+  ok   rawDAWg driven through live-clap.rawdawg (advanced)
+  ok   after reopening, the editor's Dynamics value is the one saved (pixel-identical to before the save)
+  observed: the reopened editor's preview portrait is not pixel-identical to the one before the save
+  ok   the editor's Dynamics value follows the host's parameter change
+  ok   the reopened project plays again, and Stop ends it again (1236 lit pixels playing, 0 after Stop)
+  ok   the saved plugin state holds the host's edit (revision 2, (model, mode, dynamics) {'clap_state_b64': (0, 0, 0.25)})
+  saved (model, mode, dynamics) after the editor edit: {'clap_state_b64': (0, 0, 0.8)}; after the host edit: {'clap_state_b64': (0, 0, 0.25)}
+  ok   rawDAWg driven through live-clap.rawdawg (mixer)
+
+== 5. clap: Attractor through Event Horizon as an insert
+  ok   rawDAWg driven through routed-clap.rawdawg (mixer)
+  ok   insert strip (after Event Horizon): dark when idle, level while playing (0 -> 1936 lit pixels)
+  ok   master strip: dark when idle, level while playing (0 -> 1936 lit pixels)
+
+tally (ok / failed): setup 6/0, offline 4/0, clap 20/0
+
+PASSED: 0 failed checks
+exit status 0
