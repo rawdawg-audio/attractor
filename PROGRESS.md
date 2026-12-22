@@ -76,7 +76,7 @@ Both were smoke-tested with `abi-smoke` after this build (exit 0).
 
 | Gate | Status |
 |---|---|
-| AT-15 listening; the listening parts of AT-03 and AT-11 | OPEN: the owner's first remark on the dry renders (2026-12-22) is "they seem fine" (`docs/verification/listening-review.md`); the checklist and an explicit sign-off are outstanding; nothing was heard in a host |
+| AT-15 listening; the listening parts of AT-03 and AT-11 | OPEN: the owner's remarks so far (2026-12-22): "they seem fine", then "edge of order is unadible" (fixed, not re-auditioned); `docs/verification/listening-review.md`. The checklist and an explicit sign-off are outstanding; nothing was heard in a host |
 | AT-06 timing on dedicated hardware | NOT RUN: only shared-machine indications exist |
 | AT-09 / AT-10 validators | NOT RUN: `clap-validator`, `pluginval`, Steinberg `validator` are not on the machine; running downloaded binaries needs the owner's approval. Commands in `docs/verification/hosts-and-validators.md` |
 | AT-13 Windows MSVC, Ubuntu under Xvfb, CI and Release workflows, signing | NOT RUN: no push authorized, no MSVC toolchain here |
