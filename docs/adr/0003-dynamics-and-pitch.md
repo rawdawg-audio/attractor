@@ -168,7 +168,15 @@ the listening manifest will replace them as evidence.
   strongest line near the key's frequency on A3; the Lorenz preset read along X had its strongest line far below
   it (the lobe switching), and the Thomas preset well below it. Consistent with "nominal rate, no pitch claim".
 
-## Proposed amendment for owner decision (not implemented)
+## Tuned depth: decided, no amendment (2026-12-22)
+
+**Decision (owner): the phase index stays at 1.5, as the TDD specifies.** The owner compared the same phrase and
+chord rendered at phase index 1.5, 3 and 6 for four Tuned presets (Tidal Lead, Alien Reed, Magnetic Growl, Spiral
+Bass; twelve files in `artifacts/tuned-compare/`, made by a tool outside the plugin whose index-1.5 output was
+checked against the production engine to within 3e-8) and answered "Keep 1.5". Nothing in the engine changed. The
+analysis that led to the question is kept below as the record.
+
+## The question as it was put (kept for the record)
 
 The contract's Tuned formula is implemented exactly. The measurement above suggests that, as specified, the timbral
 change Influence can produce is subtle: a phase index of 1.5 and a second-harmonic weight of 0.25, driven by a flow

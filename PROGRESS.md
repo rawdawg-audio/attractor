@@ -109,9 +109,8 @@ Both were smoke-tested with `abi-smoke` after this build (exit 0).
 
 ## Owner decisions needed
 
-1. **Tuned timbre depth.** The contract's formula is implemented exactly and leaves about four fifths of the power on
-   the carrier at full Influence (ADR 0003, with a measured table of what other constants would do). Listen to the
-   dry Tuned renders and decide whether to amend the phase index.
+1. ~~Tuned timbre depth~~ **Decided 2026-12-22: keep the contract's phase index 1.5** (the owner compared renders
+   at 1.5, 3 and 6; ADR 0003, `docs/verification/listening-review.md`). No amendment.
 2. **Orbit pitch is nominal** and differs by model (Rössler about +0.7 semitone, Thomas 4–12 semitones below the key,
    Lorenz not pitched; `docs/verification/acceptance.md`). Accept, or amend the time scales `P`.
 3. Vendor `leo-aa88`, CLAP ID `com.leo-aa88.attractor`, the two VST3 class IDs (ADR 0001), licence expression
