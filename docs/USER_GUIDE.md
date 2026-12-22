@@ -111,48 +111,68 @@ Typing values: names for Attractor and Mode (`Rossler` works as well as `Rössle
   runs. Measured numbers will be in [docs/verification/bench.md](verification/bench.md) once the benchmark has been
   run; none are claimed here.
 
-## What the plugin tells you (editor, planned)
+## The editor
 
-The editor is not built yet. It is specified to show, from real data only:
+The editor shows real data only, and says so when it has none:
 
-- the **phase portrait**: the actual trajectory of the most recent sounding voice, in XY, XZ or YZ. When no note
-  sounds it may show a *preview* of the current settings, and labels it as a preview;
-- a **scope** of the actual output and left/right level meters;
-- the actual coefficient (ρ, c or b), the active model and mode, the number of voices;
-- a **rate limited** indicator with the effective speed, a **protection** indicator for the output ceiling, and a
-  **solver fault** counter (which should stay at zero);
-- "next note" labels on Attractor, Mode and Seed, and Influence greyed out with an explanation in Orbit.
+- **Header:** the factory patch picker with previous/next, *Save / Load* for your own preset files, a reminder of
+  what the next note will be (model and mode), and **Panic**, which silences every note at once.
+- **Phase portrait** (left): the actual trajectory of the most recent sounding voice, in the raw coordinates of the
+  system, as XY, XZ or YZ. The axes are fixed per model and never rescaled to fit. The label says `live`, which
+  voice, and the actual coefficient (ρ, c or b). The picture starts over when another note becomes the most recent
+  one, when the model changes, or when records were lost, and it never joins points across a gap. When no note
+  sounds it shows a **"Preview (not audio)"**: the same equations run from a fixed start with the current Dynamics,
+  for a stated stretch of model time. A preview is never presented as live.
+- **Right:** the three Attractor buttons and the Orbit/Tuned switch (both apply to the next note), Dynamics with
+  the coefficient it maps to, Rate with the flow speed and a cap indicator, Projection, Influence (dimmed and
+  explained in Orbit), Stereo Width.
+- **Bottom:** the envelope with a picture of its shape, Velocity, Output, Seed, a **scope** of the actual output
+  (at a labelled zoom), left/right level meters, the number of voices, and the protection and solver-fault counters.
+  If audio is not running the meters and the scope say so instead of showing old data.
 
-Without the editor (or on a machine without a working OpenGL driver, where it will refuse to open) the plugin is
-fully playable through the host's own parameter view.
+Every control can be dragged, turned with the mouse wheel, stepped with the arrow keys when focused, typed into
+(click the value; units such as `ms`, `s`, `dB`, `x` are understood) and reset to its default with a double click on
+its name. Edits reach the host as ordinary automation gestures, so they can be recorded and undone there.
+
+The window can be resized; below about 900 pixels of width the scope and meters move to their own row and the
+content scrolls. Without the editor (or on a machine without a working OpenGL driver, where it refuses to open) the
+plugin is fully playable through the host's own parameter view.
 
 ## Factory patches
 
-> **Draft.** Fifteen patches exist in the code (`crates/core/src/presets.rs`), five per model. Their values are
-> still being tuned by measurement and **nobody has auditioned them**. The descriptions below are the design intent
-> of each patch as written in the code, not a report of how it sounds; they will be corrected against measurements
-> and the owner's listening before a release. Names may change with them.
+Fifteen patches, five per model, seven in Orbit and eight in Tuned. **Nobody has auditioned them yet**: the
+descriptions say what each patch is built to do and what was measured on its renders (pitch relations, periodic or
+not, level), not how it sounds. Listening is the owner's gate before a release, and names and values may change
+with it. Levels are balanced by measurement: one A3 is equally loud (within half a decibel) in every sustained
+patch.
 
-| Patch | Model, mode | Intent |
+| Patch | Model, mode | What it is (design intent and measured behaviour; not auditioned) |
 |---|---|---|
-| Butterfly Engine | Lorenz, Orbit | The classical butterfly heard along X. A rough, lobe-switching growl whose speed follows the key. Play low and mid keys. |
-| Edge of Order | Lorenz, Orbit | Slow: ρ near the low end of the range, heard along Z. Long irregular pulses; hold a low note and wait. |
-| Double Scroll Choir | Lorenz, Tuned | A stable sine at the key, phase-bent by the butterfly. Slow attack, wide; chords shimmer without drifting off pitch. |
-| Magnetic Growl | Lorenz, Tuned | Full Influence at a high rate: a pitched bass with a restless, buzzing edge. Play below middle C. |
-| Event Disturbance | Lorenz, Orbit | Fast and short: a percussive burst of the attractor that decays to nothing. Each strike starts somewhere else. |
-| Spiral Bass | Rössler, Tuned | The classical spiral gently wobbling a sine. A round bass with slow internal motion; the default kind of sound. |
-| Folded Signal | Rössler, Orbit | The spiral itself along X with the fold along Z on the sides. A reedy, almost-periodic tone near the key's pitch. |
-| Period Doubling | Rössler, Orbit | c lowered into the period-doubling range: a steady tone with a clear sub-octave. Move Dynamics to hear the orbit split. (The name stays only if the measured spectrum shows the sub-octave.) |
-| Tidal Lead | Rössler, Tuned | Fast flow and strong Influence: a singing lead whose brightness surges with the spiral. Play melodies above middle C. |
-| Slow Collapse | Rössler, Tuned | Very slow flow along Z: mostly a pure tone, with the fold arriving now and then as a swell of colour. Long release. |
-| Cyclic Glass | Thomas, Tuned | A clear bell-like tone with slow, symmetric colour changes. Short attack, long decay; play single notes high up. |
-| Labyrinth | Thomas, Orbit | The wandering walk between the system's cells. A hollow, unstable tone that never quite repeats. |
-| Symmetry Break | Thomas, Orbit | b lowered: wider excursions and rougher motion. The three coordinates are spread across the stereo field. |
-| Alien Reed | Thomas, Tuned | Fast flow and full Influence: a nasal, vocal reed with a restless second harmonic. Play short phrases. |
-| Pendular Veil | Thomas, Tuned | Slow and wide: a soft pad whose stereo image swings as the system turns. Hold chords. |
+| Butterfly Engine | Lorenz, Orbit | Heard along Z with X and Y on the sides: the butterfly's wing-beat as a rough, breathing growl near the key. Not a tuned pitch. Play low and mid keys; move Dynamics to speed the beat. |
+| Edge of Order | Lorenz, Orbit | Slow, just above the ρ where the system would come to rest: long irregular surges along X. A texture, not a note. Hold a low key and wait; below Dynamics 0.24 it eventually falls silent. |
+| Double Scroll Choir | Lorenz, Tuned | A sine at the key whose phase drifts with the butterfly, slowly and differently left and right. Slow attack; chords beat gently without leaving their pitch. |
+| Magnetic Growl | Lorenz, Tuned | Full Influence, the flow at four times the usual speed along Z, exact mono: a punchy pitched bass with a rough, unsteady edge. Play below middle C. |
+| Event Disturbance | Lorenz, Orbit | Fast and short: a burst of the attractor that dies away by itself. Percussive; every strike starts somewhere else on the butterfly, so no two are alike. |
+| Spiral Bass | Rössler, Tuned | Nearly mono: a sine at the key, bent by the spiral at twice the usual flow speed, with a plucked envelope. A round bass with a slow internal wobble. Play below middle C. |
+| Folded Signal | Rössler, Orbit | The chaotic spiral itself along X, with Y and the folding Z on the sides. A reedy, never quite repeating tone about half a semitone above the key. |
+| Period Doubling | Rössler, Orbit | C lowered to 3.55 where the orbit closes after two turns: a steady periodic tone with a real octave below. Sweep Dynamics up to hear it split again and dissolve. |
+| Tidal Lead | Rössler, Tuned | The flow at four times the usual speed and strong Influence, wide: a sustained lead at the key's pitch with a quick, irregular shimmer. Play melodies above middle C. |
+| Slow Collapse | Rössler, Tuned | The slowest flow, heard along Z: almost a pure tone, with the fold arriving now and then as a brief change of colour. Long attack and release. |
+| Cyclic Glass | Thomas, Tuned | A struck tone at the key with a long decay, its colour turning slowly as the system walks. Play single notes high up. |
+| Labyrinth | Thomas, Orbit | B lowered to 0.18 where the walk between the system's cells is chaotic: a hollow, wandering, low-pitched murmur. A texture more than a note. |
+| Symmetry Break | Thomas, Orbit | On a closed orbit (b = 0.216): a steady, hollow periodic tone about an octave below the key. Left and right are the same wave a third of a period apart. |
+| Alien Reed | Thomas, Tuned | The flow at four times the usual speed, full Influence, wide: a nasal tone at the key whose second harmonic and stereo image never sit still. Play sustained phrases. |
+| Pendular Veil | Thomas, Tuned | Slow and wide: a soft pad at the key whose stereo image swings as the system turns. Hold chords. |
 
-A new instance starts with the default patch of the table above (Rössler, Tuned, the classical coefficient), which
-is not one of the fifteen.
+What the measurements say about pitch in **Orbit** (on A3, 220 Hz): Rössler's strongest tone sits about two thirds
+of a semitone above the key at every Dynamics setting; Thomas on its closed orbits (Dynamics up to about 0.6) is a
+steady tone a major third to an octave **below** the key, lower as Dynamics rises, and chaotic above about 0.85;
+Lorenz has no steady tone along X or Y and a rough one near the key along Z, and **falls silent below Dynamics
+≈ 0.24**. The interval to the key stays the same across the keyboard until the speed limit, so melodies keep their
+shape but are transposed. **Tuned** is always at the key.
+
+A new instance starts with the default patch (Rössler, Tuned, the classical coefficient, the default of every
+control in the tables above), which is not one of the fifteen.
 
 Hear one without a host (the production engine writes a WAV; no audio device is opened, nothing is normalized):
 
@@ -160,8 +180,9 @@ Hear one without a host (the production engine writes a WAV; no audio device is 
 cargo xtask render --preset "Spiral Bass" --input chord --seconds 12 --out artifacts/spiral.wav
 ```
 
-Other inputs: `c2`, `note` (A3), `a4`, `high`, `repeat`, `drone`, `sweep`, `octaves`, `velocity`, `bend`, `pedal`,
-`steal`, `silence`. Add `--param key=value` (plain units, keys as in the state format) or `--seed N` to change the
+Other inputs: `c2`, `note` (A3), `a4`, `high`, `repeat`, `tour`, `drone`, `sweep`, `octaves`, `velocity`, `bend`,
+`pedal`, `steal`, `silence`. `cargo xtask listen --out artifacts/listening` renders the whole listening set (64 dry
+files with a manifest of what each contains and measures). Add `--param key=value` (plain units, keys as in the state format) or `--seed N` to change the
 patch, `--rate` for the sample rate.
 
 ## Patches, sessions and preset files
@@ -170,8 +191,9 @@ patch, `--rate` for the sample rate.
   (`attractor-state`, version 1). It does **not** save the notes that were sounding or where each system was: a
   reopened session plays the same patch, not the same instant of a chaotic trajectory.
 - Preset files end in `.attractorpreset`: the same patch with a name and an optional description. They contain no
-  code, samples or paths, and CLAP and VST3, Windows and Ubuntu read the same files. (Loading and saving from the
-  editor is planned.)
+  code, samples or paths, and CLAP and VST3, Windows and Ubuntu read the same files. *Save / Load* in the editor
+  keeps them in your user folder (`~/.local/share/attractor/presets` on Ubuntu, `%APPDATA%\\Attractor\\Presets` on
+  Windows) and never overwrites a file without asking.
 - A damaged or foreign file is rejected as a whole and the current patch stays as it was. Nothing is "repaired" by
   guessing.
 - Loading a patch while notes sound does not cut them: held notes keep their model and mode, the other controls

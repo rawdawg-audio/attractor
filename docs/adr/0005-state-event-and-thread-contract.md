@@ -212,3 +212,45 @@ A preset (`.attractorpreset`) is `{"kind": "attractor-preset", "version": 1, "na
   place (editor, planned); a failed write leaves the old file and the current patch as they were.
 * **What a state never holds:** voices, trajectories, carrier phases, envelopes, the note serial, controllers and
   bends, meters, editor geometry, paths or code.
+
+## Format adapters: what each one decides (2026-12-22)
+
+Both adapters translate into `EventKind`, call `Engine::process` once per host call and publish what the host reads
+back **after** the call, from the events the engine accepted. Editor edits are applied with `Engine::set_param`
+before the call and are never part of the host's transaction.
+
+**CLAP (`crates/clap`)**
+
+* *Budget.* A host input list longer than 4096 events **of any kind** is rejected without being traversed (the
+  adapter marks the buffer over budget). Events on a port other than 0 and unknown, well-formed event types inside
+  an admitted list are ignored and do not count as malformed.
+* *`NOTE_END`.* Sent only for notes that arrived as CLAP note events, with the port, channel, key and note ID of
+  their note-on. Notes that arrived as MIDI are taken off the queue without a report: `NOTE_END` answers a CLAP
+  note-on, and a MIDI-dialect host has no note identity to match it with. The pinned `clap-sys` crates carry the
+  constants but not the header's prose, so this rule rests on the upstream `clap/events.h` wording ("those given by
+  the host in the NOTE_ON event") as remembered, not on a text checked in this repository. A full or refusing
+  output list keeps the remaining ends queued for the next call.
+* *Sleep.* `process` returns `CONTINUE` while the engine is not idle and `SLEEP` when it is idle, no note end is
+  waiting and no edit or restore is pending; the call in which a tail finishes may already return `SLEEP`. An
+  editor edit made while asleep requests a parameter flush; a flush that starts a glide, a state load and the panic
+  button request processing again.
+* *Flags.* Model, Mode and Seed are stepped; Model and Mode are also enumerations.
+* *Latency and tail.* `latency` reports 16 frames, constant; `tail` reports `Engine::tail()`.
+
+**VST3 (`crates/vst3`)**
+
+* *Order.* Parameter points, controller points and note events are merged with `EventBuffer::push_ranked` and
+  `sort`: by sample offset, then parameters in ascending parameter ID, then the hidden MIDI-controller parameters
+  in ascending ID, then note events in list order.
+* *Budget.* At most 94 parameter queues (14 parameters and 80 controller parameters) and 4097 examined points and
+  events per call; beyond that the call is rejected. A negative sample offset is outside the block: the call is
+  rejected.
+* *Buffers.* With `numSamples > 0` and no usable 32-bit output buffers the call fails before any event is taken.
+  An inactive or busy processor writes zeros and sets the silence flags.
+* *Reset.* `setProcessing(true)` requests `Engine::reset` at the start of the next call (VST3 has no other reset).
+* *Editor edits.* They go to the host with `beginEdit` / `performEdit` / `endEdit` and come back as parameter
+  queues like any automation, so there is no separate edit queue on the processor side.
+* *MIDI controllers.* `IMidiMapping::getMidiControllerAssignment` maps CC64, CC120, CC121, CC123 and pitch bend
+  (controller number 129) of each of the 16 channels to the hidden parameters `1000 + 5·channel + k`.
+* *Latency, tail, silence.* `getLatencySamples` is 16; `getTailSamples` is `Engine::tail()` (`kInfiniteTail` while
+  a note is held); silence flags are set only for a call whose samples were all exactly zero.
