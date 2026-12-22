@@ -5,6 +5,7 @@
 * CPU: 12th Gen Intel(R) Core(TM) i7-12650H (16 logical cores)
 * OS: linux 5.15.167.4-microsoft-standard-WSL2
 * CPUs this run was allowed on: 0-15
+* Load average of the machine when the run started (1, 5, 15 minutes): 11.40 10.94 12.26
 * Compiler: Rust 1.99.0 (b940084d7 2026-09-28) (release profile: opt-level 3, thin LTO), target `x86_64-unknown-linux-gnu`
 * Measured: wall-clock time of each `Engine::process` call plus the telemetry publish, on one thread at normal
   priority, with telemetry on (as with an open editor). "Capped" cases play Orbit at Rate 4 on keys from C5: every
@@ -19,37 +20,37 @@ was usually pre-empted by the operating system; with an audio device it would be
 
 | Case | kHz | Block | Voices | Rate-limited voices | Mean µs | p50 µs | p95 µs | p99 µs | p99.9 µs | Max µs | p99 of deadline | Max of deadline | Blocks over deadline |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Lorenz Orbit, capped (4 steps/tick) | 48 | 256 | 1 | 1 | 90.1 | 91.1 | 100.2 | 164.3 | 297.7 | 341.6 | 3.1 % | 6.4 % | 0 of 1875 |
-| Lorenz Orbit, low keys (1 step/tick) | 48 | 256 | 1 | 0 | 48.3 | 48.5 | 53.0 | 99.6 | 160.9 | 372.6 | 1.9 % | 7.0 % | 0 of 1875 |
-| Lorenz Tuned | 48 | 256 | 1 | 0 | 60.2 | 58.7 | 66.9 | 81.8 | 165.8 | 415.2 | 1.5 % | 7.8 % | 0 of 1875 |
-| Lorenz Orbit, capped (4 steps/tick) | 48 | 256 | 8 | 8 | 384.5 | 367.7 | 443.6 | 615.6 | 964.4 | 2232.9 | 11.5 % | 41.9 % | 0 of 1875 |
-| Lorenz Orbit, low keys (1 step/tick) | 48 | 256 | 8 | 0 | 154.6 | 147.9 | 177.2 | 273.8 | 426.1 | 449.0 | 5.1 % | 8.4 % | 0 of 1875 |
-| Lorenz Tuned | 48 | 256 | 8 | 0 | 259.1 | 263.0 | 284.3 | 407.1 | 627.4 | 745.6 | 7.6 % | 14.0 % | 0 of 1875 |
-| Rössler Orbit, capped (4 steps/tick) | 48 | 256 | 1 | 1 | 88.1 | 88.0 | 94.9 | 123.9 | 198.8 | 291.3 | 2.3 % | 5.5 % | 0 of 1875 |
-| Rössler Orbit, low keys (1 step/tick) | 48 | 256 | 1 | 0 | 49.9 | 49.8 | 52.9 | 71.6 | 118.8 | 282.6 | 1.3 % | 5.3 % | 0 of 1875 |
-| Rössler Tuned | 48 | 256 | 1 | 0 | 61.6 | 62.6 | 67.7 | 78.6 | 223.6 | 342.2 | 1.5 % | 6.4 % | 0 of 1875 |
-| Rössler Orbit, capped (4 steps/tick) | 48 | 256 | 8 | 8 | 375.1 | 376.5 | 428.4 | 546.4 | 733.6 | 923.3 | 10.2 % | 17.3 % | 0 of 1875 |
-| Rössler Orbit, low keys (1 step/tick) | 48 | 256 | 8 | 0 | 164.9 | 162.6 | 190.1 | 329.8 | 468.7 | 544.9 | 6.2 % | 10.2 % | 0 of 1875 |
-| Rössler Tuned | 48 | 256 | 8 | 0 | 257.7 | 259.4 | 285.3 | 385.5 | 646.4 | 884.7 | 7.2 % | 16.6 % | 0 of 1875 |
-| Thomas Orbit, capped (4 steps/tick) | 48 | 256 | 1 | 1 | 252.7 | 251.7 | 271.6 | 448.3 | 712.6 | 771.9 | 8.4 % | 14.5 % | 0 of 1875 |
-| Thomas Orbit, low keys (1 step/tick) | 48 | 256 | 1 | 0 | 88.2 | 89.3 | 97.0 | 137.1 | 250.2 | 456.3 | 2.6 % | 8.6 % | 0 of 1875 |
-| Thomas Tuned | 48 | 256 | 1 | 0 | 100.7 | 103.2 | 112.3 | 176.4 | 260.4 | 325.5 | 3.3 % | 6.1 % | 0 of 1875 |
-| Thomas Orbit, capped (4 steps/tick) | 48 | 256 | 8 | 8 | 844.9 | 743.6 | 1471.2 | 1859.5 | 2345.5 | 2661.4 | 34.9 % | 49.9 % | 0 of 1875 |
-| Thomas Orbit, low keys (1 step/tick) | 48 | 256 | 8 | 0 | 245.2 | 224.4 | 302.7 | 562.4 | 1717.5 | 1756.7 | 10.5 % | 32.9 % | 0 of 1875 |
-| Thomas Tuned | 48 | 256 | 8 | 0 | 352.0 | 340.6 | 411.7 | 629.7 | 1834.9 | 1963.9 | 11.8 % | 36.8 % | 0 of 1875 |
-| Thomas Orbit, capped | 48 | 1 | 1 | 1 | 1.0 | 1.0 | 1.1 | 1.5 | 6.6 | 1691.1 | 7.2 % | 8117.2 % | 108 of 480000 |
-| Thomas Orbit, capped | 48 | 1 | 8 | 8 | 2.7 | 2.6 | 3.1 | 5.2 | 13.6 | 1831.3 | 24.8 % | 8790.4 % | 296 of 480000 |
-| Thomas Orbit, capped | 48 | 16 | 1 | 1 | 16.7 | 16.5 | 20.1 | 32.3 | 70.4 | 361.2 | 9.7 % | 108.3 % | 1 of 30000 |
-| Thomas Orbit, capped | 48 | 16 | 8 | 8 | 45.3 | 42.6 | 53.2 | 85.3 | 193.5 | 1820.6 | 25.6 % | 546.2 % | 12 of 30000 |
-| Thomas Orbit, capped | 48 | 64 | 1 | 1 | 65.1 | 64.5 | 73.4 | 103.7 | 262.2 | 1736.2 | 7.8 % | 130.2 % | 3 of 7500 |
-| Thomas Orbit, capped | 48 | 64 | 8 | 8 | 179.6 | 179.1 | 206.8 | 334.5 | 413.4 | 1950.1 | 25.1 % | 146.3 % | 4 of 7500 |
-| Thomas Orbit, capped | 96 | 256 | 1 | 1 | 271.4 | 264.1 | 335.6 | 447.1 | 1418.1 | 2113.2 | 16.8 % | 79.2 % | 0 of 3750 |
-| Thomas Orbit, capped | 96 | 256 | 8 | 8 | 725.2 | 716.1 | 871.9 | 1364.2 | 2475.9 | 2918.4 | 51.2 % | 109.4 % | 2 of 3750 |
-| Thomas Orbit, capped | 192 | 256 | 1 | 1 | 271.0 | 263.9 | 347.4 | 457.8 | 1286.4 | 2573.7 | 34.3 % | 193.0 % | 7 of 7500 |
-| Thomas Orbit, capped | 192 | 256 | 8 | 8 | 720.4 | 722.5 | 836.1 | 1063.5 | 1469.4 | 1991.8 | 79.8 % | 149.4 % | 19 of 7500 |
-| Thomas Orbit, capped, dense automation | 48 | 256 | 8 | 8 | 754.6 | 743.1 | 920.4 | 1103.8 | 1713.8 | 1807.5 | 20.7 % | 33.9 % | 0 of 1875 |
-| Thomas Orbit, capped, a steal every block | 48 | 256 | 8 | 8 | 743.6 | 749.5 | 877.8 | 1083.8 | 1461.9 | 2174.1 | 20.3 % | 40.8 % | 0 of 1875 |
-| Thomas Orbit, capped, a steal every block | 48 | 64 | 8 | 8 | 175.9 | 164.4 | 209.0 | 336.0 | 1488.1 | 1861.6 | 25.2 % | 139.6 % | 12 of 7500 |
+| Lorenz Orbit, capped (4 steps/tick) | 48 | 256 | 1 | 1 | 172.4 | 132.1 | 253.7 | 302.9 | 1040.6 | 2188.8 | 5.7 % | 41.0 % | 0 of 1875 |
+| Lorenz Orbit, low keys (1 step/tick) | 48 | 256 | 1 | 0 | 109.9 | 79.3 | 156.1 | 222.1 | 1745.4 | 2275.4 | 4.2 % | 42.7 % | 0 of 1875 |
+| Lorenz Tuned | 48 | 256 | 1 | 0 | 141.7 | 95.5 | 193.5 | 449.0 | 3747.6 | 6224.2 | 8.4 % | 116.7 % | 1 of 1875 |
+| Lorenz Orbit, capped (4 steps/tick) | 48 | 256 | 8 | 8 | 806.8 | 629.0 | 1232.4 | 2038.2 | 4134.5 | 5446.7 | 38.2 % | 102.1 % | 1 of 1875 |
+| Lorenz Orbit, low keys (1 step/tick) | 48 | 256 | 8 | 0 | 350.3 | 253.9 | 507.5 | 948.4 | 2376.6 | 7218.0 | 17.8 % | 135.3 % | 2 of 1875 |
+| Lorenz Tuned | 48 | 256 | 8 | 0 | 485.2 | 391.6 | 758.7 | 1121.9 | 2516.0 | 9002.5 | 21.0 % | 168.8 % | 1 of 1875 |
+| Rössler Orbit, capped (4 steps/tick) | 48 | 256 | 1 | 1 | 205.5 | 196.6 | 292.1 | 600.1 | 1675.4 | 3712.7 | 11.3 % | 69.6 % | 0 of 1875 |
+| Rössler Orbit, low keys (1 step/tick) | 48 | 256 | 1 | 0 | 120.0 | 120.7 | 182.6 | 369.8 | 1700.0 | 2287.3 | 6.9 % | 42.9 % | 0 of 1875 |
+| Rössler Tuned | 48 | 256 | 1 | 0 | 132.5 | 98.8 | 192.6 | 332.0 | 1116.6 | 2153.6 | 6.2 % | 40.4 % | 0 of 1875 |
+| Rössler Orbit, capped (4 steps/tick) | 48 | 256 | 8 | 8 | 794.9 | 598.0 | 1195.6 | 1908.8 | 5046.3 | 6119.3 | 35.8 % | 114.7 % | 2 of 1875 |
+| Rössler Orbit, low keys (1 step/tick) | 48 | 256 | 8 | 0 | 314.5 | 232.6 | 488.7 | 694.8 | 1479.3 | 1899.9 | 13.0 % | 35.6 % | 0 of 1875 |
+| Rössler Tuned | 48 | 256 | 8 | 0 | 554.2 | 433.2 | 779.7 | 1311.0 | 3763.7 | 8984.9 | 24.6 % | 168.5 % | 2 of 1875 |
+| Thomas Orbit, capped (4 steps/tick) | 48 | 256 | 1 | 1 | 512.2 | 506.8 | 678.5 | 1270.9 | 3641.6 | 8652.0 | 23.8 % | 162.2 % | 2 of 1875 |
+| Thomas Orbit, low keys (1 step/tick) | 48 | 256 | 1 | 0 | 207.8 | 225.6 | 261.1 | 364.9 | 1551.5 | 3769.9 | 6.8 % | 70.7 % | 0 of 1875 |
+| Thomas Tuned | 48 | 256 | 1 | 0 | 251.6 | 255.6 | 326.5 | 1019.7 | 2182.1 | 2849.4 | 19.1 % | 53.4 % | 0 of 1875 |
+| Thomas Orbit, capped (4 steps/tick) | 48 | 256 | 8 | 8 | 1760.9 | 1864.6 | 2540.6 | 3815.4 | 6837.2 | 8065.1 | 71.5 % | 151.2 % | 7 of 1875 |
+| Thomas Orbit, low keys (1 step/tick) | 48 | 256 | 8 | 0 | 616.4 | 668.3 | 838.3 | 1493.8 | 2224.1 | 4729.5 | 28.0 % | 88.7 % | 0 of 1875 |
+| Thomas Tuned | 48 | 256 | 8 | 0 | 840.9 | 887.9 | 1094.0 | 1731.4 | 3102.6 | 4370.6 | 32.5 % | 81.9 % | 0 of 1875 |
+| Thomas Orbit, capped | 48 | 1 | 1 | 1 | 2.3 | 2.3 | 2.7 | 2.9 | 20.9 | 3559.6 | 13.8 % | 17086.2 % | 481 of 480000 |
+| Thomas Orbit, capped | 48 | 1 | 8 | 8 | 6.8 | 7.3 | 8.7 | 9.6 | 54.8 | 2473.3 | 46.1 % | 11872.0 % | 2475 of 480000 |
+| Thomas Orbit, capped | 48 | 16 | 1 | 1 | 35.8 | 36.2 | 44.8 | 66.0 | 505.3 | 5114.9 | 19.8 % | 1534.5 % | 49 of 30000 |
+| Thomas Orbit, capped | 48 | 16 | 8 | 8 | 102.1 | 89.3 | 143.7 | 227.5 | 1705.5 | 8011.0 | 68.2 % | 2403.3 % | 203 of 30000 |
+| Thomas Orbit, capped | 48 | 64 | 1 | 1 | 143.3 | 126.9 | 169.6 | 557.4 | 3325.1 | 8894.7 | 41.8 % | 667.1 % | 34 of 7500 |
+| Thomas Orbit, capped | 48 | 64 | 8 | 8 | 362.5 | 270.3 | 552.1 | 885.3 | 2017.9 | 5855.7 | 66.4 % | 439.2 % | 36 of 7500 |
+| Thomas Orbit, capped | 96 | 256 | 1 | 1 | 522.2 | 507.3 | 717.1 | 1262.5 | 2856.6 | 5572.0 | 47.3 % | 209.0 % | 5 of 3750 |
+| Thomas Orbit, capped | 96 | 256 | 8 | 8 | 1743.9 | 1778.5 | 2494.5 | 3800.1 | 6990.1 | 14685.4 | 142.5 % | 550.7 % | 135 of 3750 |
+| Thomas Orbit, capped | 192 | 256 | 1 | 1 | 558.9 | 582.6 | 716.8 | 1339.7 | 2821.9 | 6863.3 | 100.5 % | 514.8 % | 77 of 7500 |
+| Thomas Orbit, capped | 192 | 256 | 8 | 8 | 1460.0 | 1105.7 | 2315.6 | 3742.7 | 6546.9 | 11556.3 | 280.7 % | 866.7 % | 3134 of 7500 |
+| Thomas Orbit, capped, dense automation | 48 | 256 | 8 | 8 | 1434.2 | 1097.3 | 2233.2 | 3276.8 | 5335.5 | 8681.4 | 61.4 % | 162.8 % | 3 of 1875 |
+| Thomas Orbit, capped, a steal every block | 48 | 256 | 8 | 8 | 1277.6 | 1023.3 | 2195.7 | 2932.6 | 4359.0 | 7166.1 | 55.0 % | 134.4 % | 2 of 1875 |
+| Thomas Orbit, capped, a steal every block | 48 | 64 | 8 | 8 | 187.2 | 186.3 | 218.9 | 285.5 | 399.6 | 1543.9 | 21.4 % | 115.8 % | 1 of 7500 |
 
 ## Adversarial event burst (not a real-time claim)
 
@@ -58,9 +59,9 @@ that a block like this meets an ordinary desktop deadline.
 
 | Case | kHz | Block | Voices | Rate-limited voices | Mean µs | p50 µs | p95 µs | p99 µs | p99.9 µs | Max µs | p99 of deadline | Max of deadline | Blocks over deadline |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Thomas Orbit, capped, 4096 events per block | 48 | 256 | 8 | 8 | 3786.9 | 3760.5 | 6334.8 | 7179.7 | 8266.7 | 10406.1 | 134.6 % | 195.1 % | 182 of 937 |
+| Thomas Orbit, capped, 4096 events per block | 48 | 256 | 8 | 8 | 3819.2 | 3583.9 | 6421.2 | 6747.5 | 6946.0 | 7258.3 | 126.5 % | 136.1 % | 187 of 937 |
 <!-- steals in the burst run: 957382 -->
-| Thomas Orbit, capped, 4096 events per block | 48 | 4096 | 8 | 8 | 14391.2 | 14540.0 | 17188.0 | 17857.4 | 17857.4 | 19271.0 | 20.9 % | 22.6 % | 0 of 58 |
+| Thomas Orbit, capped, 4096 events per block | 48 | 4096 | 8 | 8 | 14514.0 | 14280.1 | 18663.0 | 18787.3 | 18787.3 | 19327.6 | 22.0 % | 22.6 % | 0 of 58 |
 <!-- steals in the burst run: 59266 -->
 
 ## Through the real CLAP entry point of the packaged binary
@@ -72,10 +73,10 @@ is the same engine call behind a different event translation, and `abi-smoke` ch
 
 | Case | kHz | Block | Voices | Rate-limited voices | Mean µs | p50 µs | p95 µs | p99 µs | p99.9 µs | Max µs | p99 of deadline | Max of deadline | Blocks over deadline |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| CLAP ABI: Thomas Orbit | 48 | 256 | 8 | 0 | 749.7 | 753.1 | 858.5 | 1386.2 | 2352.6 | 2466.5 | 26.0 % | 46.2 % | 0 of 1875 |
-| CLAP ABI: Thomas Orbit, dense automation | 48 | 256 | 8 | 0 | 733.2 | 723.9 | 824.0 | 1659.6 | 2529.0 | 3185.0 | 31.1 % | 59.7 % | 0 of 1875 |
-| CLAP ABI: Lorenz Orbit | 48 | 256 | 8 | 0 | 452.0 | 438.2 | 541.1 | 783.1 | 1788.5 | 2000.9 | 14.7 % | 37.5 % | 0 of 1875 |
-| CLAP ABI: Rössler Tuned | 48 | 256 | 8 | 0 | 268.1 | 265.0 | 320.5 | 489.5 | 1458.6 | 1738.6 | 9.2 % | 32.6 % | 0 of 1875 |
+| CLAP ABI: Thomas Orbit | 48 | 256 | 8 | 0 | 742.9 | 737.0 | 861.2 | 1020.0 | 1322.4 | 1794.6 | 19.1 % | 33.6 % | 0 of 1875 |
+| CLAP ABI: Thomas Orbit, dense automation | 48 | 256 | 8 | 0 | 769.9 | 786.6 | 893.4 | 1017.4 | 1184.2 | 1235.5 | 19.1 % | 23.2 % | 0 of 1875 |
+| CLAP ABI: Lorenz Orbit | 48 | 256 | 8 | 0 | 436.1 | 445.3 | 493.7 | 565.0 | 779.9 | 811.6 | 10.6 % | 15.2 % | 0 of 1875 |
+| CLAP ABI: Rössler Tuned | 48 | 256 | 8 | 0 | 283.2 | 287.4 | 335.4 | 431.5 | 555.3 | 702.4 | 8.1 % | 13.2 % | 0 of 1875 |
 
 (The rate-limited column is not read through the ABI and shows 0 in this table.)
 
@@ -87,6 +88,9 @@ no block over the deadline.
 
 | Case | kHz | Block | Voices | Rate-limited voices | Mean µs | p50 µs | p95 µs | p99 µs | p99.9 µs | Max µs | p99 of deadline | Max of deadline | Blocks over deadline |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Thomas Orbit, capped, dense automation | 48 | 256 | 8 | 8 | 1696.8 | 1737.4 | 2419.7 | 3457.8 | 6929.0 | 31791.3 | 64.8 % | 596.1 % | 246 of 112500 |
+| Thomas Orbit, capped, dense automation | 48 | 256 | 8 | 8 | 721.1 | 725.8 | 835.2 | 955.6 | 1287.4 | 4815.2 | 17.9 % | 90.3 % | 0 of 112500 |
 
-p99 is 3.458 ms (ABOVE the target on this machine); p99.9 is 6.929 ms (ABOVE the target on this machine); 246 of 112500 blocks exceeded the 5.333 ms deadline (ABOVE the target on this machine).
+p99 is 0.956 ms (within the target); p99.9 is 1.287 ms (within the target); 0 of 112500 blocks exceeded the 5.333 ms deadline (within the target).
+
+Load average when the run ended: 4.13 9.07 11.44. Other work on the machine during a run shows up in the upper percentiles and in
+the count of blocks over the deadline; a run with a load average well above 1 is not a measurement of the plugin alone.

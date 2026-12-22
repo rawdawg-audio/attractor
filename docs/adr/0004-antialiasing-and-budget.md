@@ -107,19 +107,23 @@ Whether the whole path meets the budget at the worst admitted setting (eight Tho
 four steps per tick) is what the benchmark has to show. The raised-cosine mask uses the library `cos`, on the rare
 ticks where a component sits inside the 0.40–0.48 taper.
 
-## CPU targets (hypotheses; NOT YET MEASURED)
+## CPU targets (TDD §13) and what was measured
 
 The TDD's initial targets, on a disclosed representative x64 machine at normal power, **not** a shared CI runner:
 at 48 kHz with 256-frame blocks (deadline 5.333 ms), eight voices, 2×, the worst admitted model and timing,
 automation, stereo and telemetry on: **p99 ≤ 1.6 ms, p99.9 ≤ 2.7 ms, zero missed deadlines in a 10-minute steady
-run**, measured through the real ABI as well as the core. Also to be profiled: 48 kHz/64, 96 kHz/256, 192 kHz/256,
-blocks of 1 and 16 frames, one voice, steal and fault scenarios, and a separate adversarial event-burst benchmark
-(no claim is made that 4096 events per block meet an ordinary desktop deadline).
+run**, measured through the real ABI as well as the core.
 
-None of this has been measured yet. The only timing observed so far is incidental and proves nothing about
-real-time behaviour: an offline render of a 12-second five-note chord of the draft "Spiral Bass" patch (Rössler,
-Tuned, one RK4 step per tick) took 0.34 s of wall time on the development machine (Intel Core i7-12650H under
-WSL2), warm-table generation included. Numbers, machine details, percentiles and deadline misses are recorded in
-`docs/verification/bench.md` when `cargo xtask bench` exists and is run; until then AT-06's performance part and
-AT-12 are NOT RUN. If a target is missed, the result, the bottleneck and the options go into this ADR as a proposed
-amendment for the owner.
+Measured on the development machine (shared, virtualized, never idle), `docs/verification/bench.md`: the target case
+gave p99 0.956 ms, p99.9 1.287 ms and no missed deadline in 112 500 blocks in the recorded run, and failed all three
+in an earlier run during which other programs raised the load average to 15. Through the packaged CLAP binary: p99
+1.02 ms. So the budget is met here when the machine is not busy; a dedicated-hardware run is still owed, and until
+it exists the performance part of AT-06 is open. No amendment to the targets is proposed.
+
+**The lane-wise Thomas step.** Eight Thomas voices at the cap with the library sine measured 1.79 ms mean per
+256-frame block, above the target. Two changes brought it to about 0.7 ms without changing any equation: the sine
+above, and `dynamics::thomas::rk4_step_lanes`, which advances the Thomas voices of a tick together, one lane per
+voice slot (2, 4 or 8 lanes by the highest slot in use), written so the compiler evaluates two lanes per
+instruction. Each lane performs exactly the operations of the scalar `rk4_step` in the same order; a unit test
+compares the two bit for bit over 2000 random states, including non-finite and out-of-envelope ones, and a lane
+with `h = 0` keeps its state exactly. Lorenz and Rössler voices take their steps in turn through the scalar step.

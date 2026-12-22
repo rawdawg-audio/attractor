@@ -117,7 +117,28 @@ zero at the end. A scan of the audio path's sources finds no lock, I/O, formatti
 reference count or allocation outside preparation.
 
 The adapters repeat the allocation check on their own `process`, flush and reset paths (`at09_clap_abi`,
-`at10_vst3_abi`). Timing is in [bench.md](bench.md).
+`at10_vst3_abi`).
+
+**Timing** ([bench.md](bench.md), `cargo xtask bench --seconds 10 --package … --target-minutes 10`). The machine is
+shared and virtualized and was never idle (load average 4 to 15 from other programs), so these are indications, not
+the dedicated-hardware measurement TDD §13 asks for:
+
+* The TDD's target case (48 kHz, 256 frames, eight Thomas voices in Orbit at the four-step cap, dense automation,
+  telemetry on, ten minutes of audio = 112 500 blocks): in the recorded run **p99 0.956 ms, p99.9 1.287 ms, no block
+  over the 5.333 ms deadline** (targets 1.6 ms, 2.7 ms, none). An earlier run of the same case while the load
+  average rose to 15 gave p99 3.46 ms, p99.9 6.93 ms and 246 blocks over the deadline: on this machine the result
+  depends on what else is running, which is why it is not offered as acceptance evidence.
+* Through the packaged CLAP binary's real entry point, same case without and with automation: mean 0.74 / 0.77 ms,
+  p99 1.02 / 1.02 ms, no block over the deadline in 1875. The VST3 entry point was not timed.
+* The same table has rows taken while the machine was busiest (the first minutes of the run) that are several
+  times slower than the same cases measured minutes later; quiet repetitions of the worst case gave a mean of
+  0.70–0.75 ms. Lorenz and Rössler at the cap: about 0.4 ms mean for eight voices.
+* How the Thomas case got there: with the library sine it measured 1.79 ms mean; the pure-arithmetic sine
+  (`trig.rs`, within one unit in the last place of the library's) and the lane-wise RK4 step (bit-identical to the
+  scalar step) brought it to about 0.7 ms. The equations, the step limits, the voice count and the oversampling are
+  unchanged (ADR 0004).
+* The adversarial burst (4096 events in every block) costs about 4 ms per 256-frame block and is not a real-time
+  claim.
 
 ## AT-07 State — `at07_state` (10 tests)
 
