@@ -76,7 +76,7 @@ Both were smoke-tested with `abi-smoke` after this build (exit 0).
 
 | Gate | Status |
 |---|---|
-| AT-15 listening; the listening parts of AT-03 and AT-11 | OPEN: the owner's remarks so far (2026-12-22): "they seem fine", then "edge of order is unadible" (fixed, not re-auditioned); `docs/verification/listening-review.md`. The checklist and an explicit sign-off are outstanding; nothing was heard in a host |
+| AT-15 listening; the listening parts of AT-03 and AT-11 | OPEN: the owner's remarks so far (2026-12-22): "they seem fine", then "edge of order is unadible" (fixed), then "Both audible" for the redesigned Edge of Order and Labyrinth; `docs/verification/listening-review.md`. The checklist and an explicit sign-off are outstanding; nothing was heard in a host |
 | AT-06 timing on dedicated hardware | NOT RUN: only shared-machine indications exist |
 | AT-09 / AT-10 validators | NOT RUN: `clap-validator`, `pluginval`, Steinberg `validator` are not on the machine; running downloaded binaries needs the owner's approval. Commands in `docs/verification/hosts-and-validators.md` |
 | AT-13 Windows MSVC, Ubuntu under Xvfb, CI and Release workflows, signing | NOT RUN: no push authorized, no MSVC toolchain here |
@@ -88,7 +88,7 @@ Both were smoke-tested with `abi-smoke` after this build (exit 0).
 * **Preset audibility, found by the owner's listening.** "Edge of Order" was inaudible: its level had been balanced
   on RMS, and nearly all of its energy was below 40 Hz ("Labyrinth" too). Both were redesigned, every level is now set
   and tested on the A-weighted level (`xtask` test `every_preset_is_audible_and_levels_are_balanced_as_heard`), and
-  the listening set was regenerated. The owner has not re-auditioned them. Orbit at low Rate on low keys remains
+  the listening set was regenerated. The owner then confirmed both audible. Orbit at low Rate on low keys remains
   largely infrasonic by the TDD's time scales; the user guide says so.
 * No known failing test. The earlier flake in `at10_vst3_gui` was a test defect (a covered window on the shared
   desktop) and is fixed.
