@@ -13,11 +13,13 @@ on either, is not part of them, and is meant to work in any CLAP or VST3 host. I
 [Event Horizon](https://github.com/rawdawg-audio/event-horizon) is an effect you can put after
 it like after any instrument. Neither needs the other.
 
-> **Status: in development. Not released, and not release-ready.** The core engine exists and
-> renders audio offline; the plugin adapters, the editor and the packages are being built.
-> Nobody has listened to Attractor yet: every statement about its sound in this repository is a
-> measurement or a hypothesis, not a judgement. What exists, what was run and what is still open
-> is in [PROGRESS.md](PROGRESS.md) and [docs/verification/](docs/verification/README.md).
+> **Status: in development. Not released, and not release-ready.** The engine, both plugin
+> adapters and the editor exist and pass their automated tests on Linux; packaging, the mutation
+> check and the host journey are being finished, and several gates cannot be run on the
+> development machine (Windows MSVC, CI, validators, a sound card). Nobody has listened to
+> Attractor yet: every statement about its sound in this repository is a measurement or a
+> hypothesis, not a judgement. What exists, what was run and what is still open is in
+> [PROGRESS.md](PROGRESS.md) and [docs/verification/](docs/verification/README.md).
 
 ## Two ways of playing the same systems
 
@@ -101,8 +103,8 @@ The editor embedding tests (once they exist) need a display; on a headless Ubunt
 |---|---|
 | `Attractor-TDD.md` | The design and acceptance contract (AT-01 … AT-15) |
 | `crates/core` | Equations, integrator, synthesis, voices and events, parameters, state, real-time transport. No `unsafe`, no host or UI dependency |
-| `crates/editor`, `crates/clap`, `crates/vst3` | The shared native editor and the two thin format adapters (planned; see PROGRESS.md) |
-| `xtask` | Developer tools: render and, as they land, listen, bench, soak, package, install, abi-smoke |
+| `crates/editor`, `crates/clap`, `crates/vst3` | The shared native editor (real trajectory, scope and meters) and the two thin format adapters |
+| `xtask` | Developer tools: render, listen, survey, bench, soak, package, install, abi-smoke |
 | `test-support/`, `scripts/` | Test helpers; CI and release logic with its own tests |
 | `docs/adr/`, `docs/verification/` | Decisions; evidence for every gate |
 

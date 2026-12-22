@@ -1,10 +1,8 @@
 # Attractor — user guide
 
-> **First version, written while the plugin is being built.** The engine behaviour described here is implemented
-> in `crates/core`; the plugin formats, the editor and the installable packages are not built yet, and nobody has
-> auditioned the instrument. Sections that describe parts still to come say so. Statements about sound are
-> intentions or measurements until the owner's listening gate (AT-15) is done. Status:
-> [PROGRESS.md](../PROGRESS.md).
+> **Written while the plugin is being finished.** Everything described here is implemented and tested, but the
+> plugin is not released and **nobody has auditioned it**: statements about sound are design intent or measurements
+> until the owner's listening gate (AT-15) is done. Status: [PROGRESS.md](../PROGRESS.md).
 
 Attractor is an instrument: put it on an instrument track and play it with MIDI. Each of its eight voices runs one of
 three systems of differential equations (Lorenz, Rössler, Thomas) and makes sound from the path the system traces.

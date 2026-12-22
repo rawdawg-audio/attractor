@@ -31,9 +31,7 @@ planned.
 * **Accepted limitations.** Workflows cannot be run from the development machine; they are checked statically
   (`scripts/test_release_scripts.py`) until the owner authorizes a push.
 * **Verification.** `python3 scripts/test_release_scripts.py`; `cargo build`; the ID grep recorded in ADR 0001.
-* **Status.** Done: workspace with `crates/core` and `xtask`, policy files, `test-support/`, the documents listed
-  above, `scripts/` (release logic, pin and inventory checks), workflow files. Planned: the remaining workspace
-  members, `THIRD-PARTY-NOTICES.md`, `scripts/mutation_check.py`, the rawDAWg scripts.
+* **Status.** Done: the workspace with all five crates, policy files, `test-support/`, the documents, ADRs 0001–0005, the scripts and the workflow files. The workflows have never run (no push authorized).
 
 ## Slice 2 — numerical core (AT-01)
 
@@ -53,8 +51,7 @@ planned.
   (normalized error ≤ 1e-3 at `h_max` and at the capped step); step-halving order; Euler is told apart from RK4;
   attractor geometry, Thomas' cyclic symmetry, fixed points, divergence of nearby starts; no fault on the
   coefficient/rate grid. Unit tests in each module.
-* **Status.** Done: the modules and their unit tests. In progress: `at01_dynamics` and the oracle (the file
-  exists; its result is recorded in `PROGRESS.md` when it has been run).
+* **Status.** Done: the modules, their unit tests, `at01_dynamics` (12 tests) and the oracle. The numerical envelope holds with the TDD's limits (worst case 5.7e-4 of 1e-3).
 
 ## Slice 3 — playable engine, first audio (AT-02, AT-03)
 
@@ -72,8 +69,7 @@ planned.
   level; Influence 0 is a sine; Orbit variance and the documented equilibrium case; scope equals output; Width 0),
   `at03_pitch_audio` (tuning within 2 cents at 44.1–192 kHz, bend end points within 3 cents, masks, decimator
   response and 16-frame impulse delay, DC, ceiling, alias residual against an 8× reference).
-* **Status.** Done: the modules, their unit tests, `cargo xtask render`, a development `survey` command, first
-  renders. Planned: `at02_sonification`, `at03_pitch_audio`, the alias measurement.
+* **Status.** Done: the modules, `at02_sonification` (9), `at03_pitch_audio` (8), `cargo xtask render` and `survey`, the listening set. The Thomas path uses a pure-arithmetic sine and a lane-wise RK4 step (ADR 0004), both tested bit-identical or within one unit in the last place.
 
 ## Slice 4 — voices, events, real time (AT-04, AT-05, AT-06)
 
@@ -90,8 +86,7 @@ planned.
 * **Verification.** `at04_voices`, `at05_events` (partitions 1, 7, 64, 127, 256, 511, 1024 and random at every
   named rate), `at06_realtime` (counting allocator on allocate and free; dense notes and automation, fault, steal,
   telemetry, oversized blocks); a first CPU measurement before anything else is added.
-* **Status.** Done: the modules and their unit tests. Planned: the three acceptance test files, the first
-  measurement.
+* **Status.** Done: `at04_voices` (15), `at05_events` (8), `at06_realtime` (6). The official benchmark is not run yet.
 
 ## Slice 5 — state, presets, tools (AT-07, AT-11 draft)
 
@@ -104,8 +99,7 @@ planned.
 * **Accepted limitations.** A restored session is a playable patch, not a sample-exact continuation of a note.
 * **Verification.** `state` unit tests, `at07_state` (including stale-generation races through `rt`), the listening
   set with hashes. Listening itself is a manual gate (AT-15).
-* **Status.** Done: `state`, `presets` (draft values), `rt`, `xtask render`. Planned: `at07_state`, `xtask listen`,
-  the manifest, tuned preset values.
+* **Status.** Done: `state`, `presets` (fifteen patches chosen from a measured map of each system and balanced by measurement), `rt`, `at07_state` (10), `xtask render`, `listen`, `survey`, `bench`, `soak`.
 
 ## Slice 6 — CLAP and VST3 adapters (AT-09, AT-10)
 
@@ -122,7 +116,7 @@ planned.
   defined by this plugin.
 * **Verification.** `at09_clap_abi`, `at10_vst3_abi` (the built libraries through `clap_entry` and
   `GetPluginFactory`), `cargo xtask abi-smoke` on the package; validators when available, otherwise an open gate.
-* **Status.** Planned.
+* **Status.** Done on Linux: both adapters with their ABI, editor-path and embedding tests. Open: a flaky gesture check in `at10_vst3_gui`; validators not run; Windows not run.
 
 ## Slice 7 — editor and the listening set (AT-08, AT-11)
 
@@ -136,7 +130,7 @@ planned.
 * **Accepted limitations.** Embedded only (X11/XWayland, Win32), OpenGL only.
 * **Verification.** `at08_editor` (`egui_kittest`, real input events), `at09_clap_gui`, `at10_vst3_gui` (real X11
   and Win32 parents), inspected screenshots; `listening-manifest.md` with automated measurements.
-* **Status.** Planned.
+* **Status.** Done: the editor with `at08_editor` (26 tests) and six real screenshots; the listening set (64 files). Open: nobody has listened.
 
 ## Slice 8 — stress, release machinery, host journey (AT-12, AT-13, AT-14)
 
@@ -151,7 +145,7 @@ planned.
   about real-time behaviour.
 * **Verification.** `docs/verification/bench.md`, `mutation.md`, `hosts-and-validators.md`, `rawdawg.md`,
   `rawdawg-host-findings.md`, the soak log, `scripts/test_release_scripts.py --package`.
-* **Status.** Done: the release scripts and their tests, the workflow files (not run). Planned: everything else.
+* **Status.** Done: `at12_resilience` (6), the 30-minute soak, the release scripts and their tests, the workflow files (not run). In progress: mutation check, package / install / abi-smoke, licence audit, Windows gnu run, release dry-run replay, the rawDAWg journey.
 
 ## Slice 9 — owner listening and completion (AT-15)
 
