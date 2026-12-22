@@ -1,0 +1,183 @@
+# Gate run on Linux (AT-13)
+
+date: 2026-12-22T07:40:36Z
+commit: 6d3475c590c24d2ed4d36402402ec479f733173d plus uncommitted work (11 paths changed or new)
+machine: 12th Gen Intel(R) Core(TM) i7-12650H, Linux 5.15.167.4-microsoft-standard-WSL2 (WSL2), rustc 1.99.0 (b940084d7 2026-09-28)
+environment: CARGO_TARGET_DIR=/home/leonardo/GitHub/attractor/target-pkg; display tests with DISPLAY=:0 LIBGL_ALWAYS_SOFTWARE=1 (WSLg, software OpenGL; xvfb-run is not installed)
+
+$ cargo fmt --all -- --check
++                                handler_calls(&log).iter().filter(|l| l.starts_with("begin ")).count() > 0
++                            });
+                             println!("DIAG: third press: {third}; log {:?}", handler_calls(&log));
+                             panic!("the second press started no gesture");
+                         }
+[exit status 1]
+
+$ cargo clippy --workspace --all-targets --locked -- -D warnings
+    Checking attractor-clap v0.1.0 (/home/leonardo/GitHub/attractor/crates/clap)
+    Checking xtask v0.1.0 (/home/leonardo/GitHub/attractor/xtask)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 22.29s
+[exit status 0]
+
+$ cargo build --workspace --release --locked
+   Compiling attractor-clap v0.1.0 (/home/leonardo/GitHub/attractor/crates/clap)
+   Compiling xtask v0.1.0 (/home/leonardo/GitHub/attractor/xtask)
+    Finished `release` profile [optimized] target(s) in 42.32s
+[exit status 0]
+
+$ cargo xtask package
+   Compiling attractor-clap v0.1.0 (/home/leonardo/GitHub/attractor/crates/clap)
+    Finished `release` profile [optimized] target(s) in 2.35s
+packaged /home/leonardo/GitHub/attractor/dist/attractor-0.1.0-linux-x86_64
+68e85da2feb3d84cc4fded8fa965fc9673d6fabecbb5223f6fc96955aba779cb  Attractor.clap
+3c1025938c86a6a9363b8926d045182ade2830a9ab3e2c2e3f6d193cb41997dc  Attractor.vst3/Contents/x86_64-linux/Attractor.so
+abca748ce176cae5c104d07567b64d15912d8ef7bfc84f8ea1ff6699d463c233  INSTALL.txt
+8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef  LICENSE
+7d61efc21d05f360ce0216af477c7a9e8c38cd2af468d1d0bb28ca127c7f4cf8  THIRD-PARTY-NOTICES.md
+[exit status 0]
+
+$ cd dist/attractor-0.1.0-linux-x86_64 && sha256sum -c SHA256SUMS
+Attractor.clap: OK
+Attractor.vst3/Contents/x86_64-linux/Attractor.so: OK
+INSTALL.txt: OK
+LICENSE: OK
+THIRD-PARTY-NOTICES.md: OK
+[exit status 0]
+
+$ cargo xtask abi-smoke --package dist/attractor-0.1.0-linux-x86_64 --expect-version 0.1.0
+    Finished `release` profile [optimized] target(s) in 0.27s
+     Running `target-pkg/release/xtask abi-smoke --package dist/attractor-0.1.0-linux-x86_64 --expect-version 0.1.0`
+PACKAGE dist/attractor-0.1.0-linux-x86_64
+  ok  exactly the payload, every checksum matches, named for version 0.1.0
+CLAP  dist/attractor-0.1.0-linux-x86_64/Attractor.clap
+  ok  clap_entry exported and initialised
+  ok  one plugin, id com.leo-aa88.attractor, version 0.1.0, features ["instrument", "synthesizer", "stereo"]
+  ok  no audio input, one note input (CLAP + MIDI), one stereo output, 14 schema parameters, latency 16 frames
+  ok  native notes, sample-offset automation, pedal, bend and release: 24000 frames, peak 0.1327, bit-identical to the engine
+  ok  after the performance: the saved state is the canonical core document with the expected patch
+[CLAP_PLUGIN_ERROR] not a valid document: EOF while parsing an object at line 1 column 57
+  ok  after a rejected load: the saved state is the canonical core document with the expected patch
+  ok  a note after reloading another state: 12000 frames, peak 0.1764, bit-identical to the engine
+VST3  dist/attractor-0.1.0-linux-x86_64/Attractor.vst3/Contents/x86_64-linux/Attractor.so
+  ok  ModuleEntry / ModuleExit exported
+  ok  GetPluginFactory: 2 classes with the recorded class IDs, version 0.1.0, sub-categories Instrument|Synth
+  ok  no audio input, one event input, one stereo output, 14 parameters + 80 hidden MIDI controllers, IMidiMapping, latency 16 samples
+  ok  native notes, sample-offset automation, mapped pedal and bend, release: 24000 frames, peak 0.1327, bit-identical to the engine
+  ok  after the performance: the saved state is the canonical core document with the expected patch
+  ok  after a rejected load: the saved state is the canonical core document with the expected patch
+  ok  a note after reloading another state: 12000 frames, peak 0.1764, bit-identical to the engine
+ABI smoke test passed
+[exit status 0]
+
+$ tar -C dist -czf /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/attractor-0.1.0-linux-x86_64.tar.gz attractor-0.1.0-linux-x86_64 && tar -C /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/unpacked -xzf /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/attractor-0.1.0-linux-x86_64.tar.gz && cargo xtask abi-smoke --package /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/unpacked/attractor-0.1.0-linux-x86_64 --expect-version 0.1.0
+  ok  after a rejected load: the saved state is the canonical core document with the expected patch
+  ok  a note after reloading another state: 12000 frames, peak 0.1764, bit-identical to the engine
+ABI smoke test passed
+[exit status 0]
+
+$ cargo xtask install --from dist/attractor-0.1.0-linux-x86_64 --clap-dir /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/installed/clap --vst3-dir /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/installed/vst3 && find /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/installed -type f | sed 's|/tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/||' | sort
+    Finished `release` profile [optimized] target(s) in 0.20s
+     Running `target-pkg/release/xtask install --from dist/attractor-0.1.0-linux-x86_64 --clap-dir /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/installed/clap --vst3-dir /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/installed/vst3`
+installed CLAP to /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/installed/clap/Attractor.clap
+installed VST3 to /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/installed/vst3/Attractor.vst3
+installed/clap/Attractor.clap
+installed/vst3/Attractor.vst3/Contents/x86_64-linux/Attractor.so
+[exit status 0]
+
+$ cargo xtask install --from dist/attractor-0.1.0-linux-x86_64 --clap-dir /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/installed/clap --vst3-dir /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/installed/vst3; test $? -ne 0 && echo 'refused to overwrite, as it must'
+    Finished `release` profile [optimized] target(s) in 0.26s
+     Running `target-pkg/release/xtask install --from dist/attractor-0.1.0-linux-x86_64 --clap-dir /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/installed/clap --vst3-dir /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/installed/vst3`
+xtask install: /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/installed/clap/Attractor.clap already exists; nothing was installed (pass --force to replace it)
+refused to overwrite, as it must
+[exit status 0]
+
+$ cargo xtask install --from dist/attractor-0.1.0-linux-x86_64 --clap-dir /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/installed/clap --vst3-dir /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/installed/vst3 --force
+     Running `target-pkg/release/xtask install --from dist/attractor-0.1.0-linux-x86_64 --clap-dir /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/installed/clap --vst3-dir /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/installed/vst3 --force`
+installed CLAP to /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/installed/clap/Attractor.clap
+installed VST3 to /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/installed/vst3/Attractor.vst3
+[exit status 0]
+
+$ cargo xtask abi-smoke --package dist/attractor-0.1.0-linux-x86_64 --expect-version 9.9.9; echo "exit code $? (3 = not this package)"
+     Running `target-pkg/release/xtask abi-smoke --package dist/attractor-0.1.0-linux-x86_64 --expect-version 9.9.9`
+xtask abi-smoke: the package directory is called `attractor-0.1.0-linux-x86_64`, expected `attractor-9.9.9-linux-x86_64`
+exit code 3 (3 = not this package)
+[exit status 0]
+
+$ python3 scripts/test_release_scripts.py --package
+./tmp/tmp2p6piesq/target/mutation-backup/src/other.rs.json: unreadable backup of an interrupted run; nothing was restored from it
+...............................
+----------------------------------------------------------------------
+Ran 45 tests in 6.960s
+
+OK
+[exit status 0]
+
+$ cargo metadata --format-version 1 --locked | python3 scripts/check_pins.py
+dependency policy holds: 31 requirements of 5 workspace packages, 256 packages resolved
+[exit status 0]
+
+$ cargo deny check licenses sources
+
+licenses ok, sources ok
+[exit status 0]
+
+$ AT_REQUIRE_DISPLAY=1 DISPLAY=:0 LIBGL_ALWAYS_SOFTWARE=1 flock /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/gui.lock cargo test --workspace --locked --no-fail-fast > /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/cargo-test-linux.txt 2>&1; rc=$?; grep -E 'Running|test result|NOT RUN|panicked' /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/cargo-test-linux.txt | sed 's/ (.*deps.*)//'; exit $rc
+     Running unittests src/lib.rs
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/at09_clap_abi.rs
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.77s
+     Running tests/at09_clap_editor_path.rs
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+     Running tests/at09_clap_gui.rs
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.40s
+     Running unittests src/lib.rs
+test result: ok. 58 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+     Running tests/at01_dynamics.rs
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.32s
+     Running tests/at02_sonification.rs
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.51s
+     Running tests/at03_pitch_audio.rs
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.14s
+     Running tests/at04_voices.rs
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.96s
+     Running tests/at05_events.rs
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.07s
+     Running tests/at06_realtime.rs
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.49s
+     Running tests/at07_state.rs
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+     Running tests/at12_resilience.rs
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.47s
+     Running unittests src/lib.rs
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.90s
+     Running tests/at08_editor.rs
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.91s
+     Running unittests src/lib.rs
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/at10_vst3_abi.rs
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.02s
+     Running tests/at10_vst3_gui.rs
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 95.75s
+     Running unittests src/main.rs
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.78s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+[exit status 0]
+
+$ python3 scripts/check_test_inventory.py /tmp/claude-1000/-home-leonardo-GitHub-attractor/69981289-531e-4e1f-8710-0251c0605848/scratchpad/cargo-test-linux.txt
+all 18 test targets ran and passed (232 tests in them)
+[exit status 0]
+
+
+## Notes on this run
+
+* `cargo fmt --all -- --check` exited 1: the unformatted code is in `crates/core/tests/at12_resilience.rs` and
+  `crates/vst3/tests/at10_vst3_gui.rs` (the latter was being edited by another task during the run). Everything
+  this task wrote (`xtask/`) is formatted. Run `cargo fmt --all` before committing.
+* `--locked` holds with the working tree's `Cargo.lock`, which differs from the committed one by the xtask
+  dependencies this task restored (libloading, vst3, clack-host, clack-extensions, attractor-vst3).
+* The workspace test run: 18 test targets, 232 tests, 0 failed, with `AT_REQUIRE_DISPLAY=1` on the WSLg display
+  with software OpenGL. `xvfb-run` is not installed, so the Xvfb form of the command was NOT RUN.
+* The full `cargo test` log of this run is not kept in the repository; its `Running` / `test result` lines are above.

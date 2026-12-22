@@ -1,0 +1,22 @@
+    Finished `release` profile [optimized] target(s) in 0.27s
+     Running `target-pkg/release/xtask abi-smoke --package dist/attractor-0.1.0-linux-x86_64 --expect-version 0.1.0`
+PACKAGE dist/attractor-0.1.0-linux-x86_64
+  ok  exactly the payload, every checksum matches, named for version 0.1.0
+CLAP  dist/attractor-0.1.0-linux-x86_64/Attractor.clap
+  ok  clap_entry exported and initialised
+  ok  one plugin, id com.leo-aa88.attractor, version 0.1.0, features ["instrument", "synthesizer", "stereo"]
+  ok  no audio input, one note input (CLAP + MIDI), one stereo output, 14 schema parameters, latency 16 frames
+  ok  native notes, sample-offset automation, pedal, bend and release: 24000 frames, peak 0.1327, bit-identical to the engine
+  ok  after the performance: the saved state is the canonical core document with the expected patch
+[CLAP_PLUGIN_ERROR] not a valid document: EOF while parsing an object at line 1 column 57
+  ok  after a rejected load: the saved state is the canonical core document with the expected patch
+  ok  a note after reloading another state: 12000 frames, peak 0.1764, bit-identical to the engine
+VST3  dist/attractor-0.1.0-linux-x86_64/Attractor.vst3/Contents/x86_64-linux/Attractor.so
+  ok  ModuleEntry / ModuleExit exported
+  ok  GetPluginFactory: 2 classes with the recorded class IDs, version 0.1.0, sub-categories Instrument|Synth
+  ok  no audio input, one event input, one stereo output, 14 parameters + 80 hidden MIDI controllers, IMidiMapping, latency 16 samples
+  ok  native notes, sample-offset automation, mapped pedal and bend, release: 24000 frames, peak 0.1327, bit-identical to the engine
+  ok  after the performance: the saved state is the canonical core document with the expected patch
+  ok  after a rejected load: the saved state is the canonical core document with the expected patch
+  ok  a note after reloading another state: 12000 frames, peak 0.1764, bit-identical to the engine
+ABI smoke test passed

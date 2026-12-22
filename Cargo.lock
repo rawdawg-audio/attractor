@@ -2450,9 +2450,14 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "attractor-core",
+ "attractor-vst3",
+ "clack-extensions",
+ "clack-host",
  "hound",
+ "libloading 0.9.1",
  "serde_json",
  "sha2",
+ "vst3",
 ]
 
 [[package]]

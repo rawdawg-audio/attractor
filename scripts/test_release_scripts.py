@@ -464,9 +464,11 @@ class Inventory(unittest.TestCase):
             "at07_state",
             "at08_editor",
             "at09_clap_abi",
+            "at09_clap_editor_path",
             "at09_clap_gui",
             "at10_vst3_abi",
             "at10_vst3_gui",
+            "at12_resilience",
         ):
             self.assertIn(f"tests/{name}.rs", expected)
         self.assertNotIn("tests/mod.rs", expected, "tests/common/mod.rs is a module, not a target")
@@ -686,7 +688,10 @@ class PackageExpectations(unittest.TestCase):
         self.assertEqual(good.returncode, 0, good.stdout + good.stderr)
         self.assertIn("ABI smoke test passed", good.stdout)
         wrong = self.smoke(self.package, "9.9.9")
-        self.assertNotEqual(wrong.returncode, 0, "a package of another version must not pass")
+        self.assertEqual(wrong.returncode, 3, "a package of another version must fail as a package (exit code 3): " + wrong.stdout + wrong.stderr)
+        # No package, no files: a usage error, with its own code.
+        nothing = subprocess.run(["cargo", "xtask", "abi-smoke"], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(nothing.returncode, 2, nothing.stdout + nothing.stderr)
 
     def test_the_version_the_binaries_report_is_checked_not_only_the_folder_name(self):
         # Without `--package` there is no folder name to compare: only what each plugin says about itself.
@@ -701,9 +706,9 @@ class PackageExpectations(unittest.TestCase):
         self.assertIn("reports version", wrong.stdout + wrong.stderr)
         self.assertIn("expected 9.9.9", wrong.stdout + wrong.stderr)
         # Each format on its own, so neither check hides behind the other.
-        for flag, name in (("--clap", "Attractor.clap"), ("--vst3", "Attractor.vst3")):
+        for flag, name, code in (("--clap", "Attractor.clap", 4), ("--vst3", "Attractor.vst3", 5)):
             one = subprocess.run(["cargo", "xtask", "abi-smoke", flag, str(self.package / name), "--expect-version", "9.9.9"], cwd=ROOT, capture_output=True, text=True)
-            self.assertNotEqual(one.returncode, 0, f"{name} of another version passed")
+            self.assertEqual(one.returncode, code, f"{name} of another version: exit code {one.returncode}, expected {code}")
             self.assertIn("reports version", one.stdout + one.stderr, name)
 
     def test_tampered_copies_fail(self):
@@ -723,7 +728,7 @@ class PackageExpectations(unittest.TestCase):
                     copy.rename(renamed)
                     copy = renamed
                 p = self.smoke(copy, self.version)
-                self.assertNotEqual(p.returncode, 0, f"a {case} package passed the smoke test")
+                self.assertEqual(p.returncode, 3, f"a {case} package: exit code {p.returncode}, expected 3 (not exactly the payload): {p.stdout}{p.stderr}")
                 self.assertNotIn("ABI smoke test passed", p.stdout)
 
 

@@ -1,0 +1,74 @@
+# Whole test suite as Windows executables, Windows (gnu build)
+
+Windows (gnu build): binaries cross-built on WSL2 for x86_64-pc-windows-gnu with MinGW-w64 and run on this
+machine's Windows through WSL interop. This is NOT the MSVC build that CI makes and a release ships.
+
+date: 2026-12-22T07:52:02Z
+commit: 6d3475c590c24d2ed4d36402402ec479f733173d plus uncommitted work
+Windows: Microsoft Windows 10.0.26300.10251 (as `cmd.exe /c ver` reports it)
+toolchain: rustc 1.99.0 (b940084d7 2026-09-28), x86_64-w64-mingw32-gcc (GCC) 16.2.0
+
+$ scripts/windows_gnu_tests.sh   (AT_REQUIRE_DISPLAY=1; real Win32 parent windows)
+   Compiling thiserror v2.0.21
+   Compiling error-code v3.4.0
+     Running tests/at02_sonification.rs (x86_64-pc-windows-gnu/debug/deps/at02_sonification-7c900e7b6fd871f6.exe)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.57s
+     Running tests/at03_pitch_audio.rs (x86_64-pc-windows-gnu/debug/deps/at03_pitch_audio-af6a2aed2295b64a.exe)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.59s
+     Running tests/at06_realtime.rs (x86_64-pc-windows-gnu/debug/deps/at06_realtime-04a951c116c16d19.exe)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.35s
+     Running tests/at05_events.rs (x86_64-pc-windows-gnu/debug/deps/at05_events-ab85da644adad9c7.exe)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.35s
+     Running tests/at12_resilience.rs (x86_64-pc-windows-gnu/debug/deps/at12_resilience-d0c67b6a7a8d2e2d.exe)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.31s
+     Running tests/at01_dynamics.rs (x86_64-pc-windows-gnu/debug/deps/at01_dynamics-55decd7fa86fbfb8.exe)
+test halving_the_step_divides_the_error_by_sixteen_and_euler_does_not ... ok
+test short_horizon_error_against_the_reference_is_inside_the_envelope ... ok
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.81s
+     Running tests/at04_voices.rs (x86_64-pc-windows-gnu/debug/deps/at04_voices-f30a4c3ca162a196.exe)
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.05s
+     Running tests/at07_state.rs (x86_64-pc-windows-gnu/debug/deps/at07_state-9e5ccf4ce3dedd27.exe)
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+     Running unittests src/lib.rs (x86_64-pc-windows-gnu/debug/deps/at_core-a42a9f7014c89e41.exe)
+test result: ok. 58 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+     Running unittests src/lib.rs (x86_64-pc-windows-gnu/debug/deps/at_editor-abaf1393816444b2.exe)
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+     Running unittests src/lib.rs (x86_64-pc-windows-gnu/debug/deps/attractor_vst3-e6b4dbad1cd7bfd1.exe)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (x86_64-pc-windows-gnu/debug/deps/attractor_clap-1afdf9ddc9392225.exe)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/at09_clap_gui.rs (x86_64-pc-windows-gnu/debug/deps/at09_clap_gui-ffad25ae49b58c97.exe)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.16s
+     Running tests/at10_vst3_gui.rs (x86_64-pc-windows-gnu/debug/deps/at10_vst3_gui-f2e29e1588673510.exe)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.78s
+     Running unittests src/main.rs (x86_64-pc-windows-gnu/debug/deps/xtask-4da6ad20783422a6.exe)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.27s
+     Running tests/at09_clap_editor_path.rs (x86_64-pc-windows-gnu/debug/deps/at09_clap_editor_path-7a1e3adc135d048a.exe)
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.61s
+     Running tests/at08_editor.rs (x86_64-pc-windows-gnu/debug/deps/at08_editor-256e3a834db33848.exe)
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.09s
+     Running tests/at09_clap_abi.rs (x86_64-pc-windows-gnu/debug/deps/at09_clap_abi-9f77cf1c2f02c713.exe)
+[CLAP_PLUGIN_ERROR] an error occurred when formatting an argument
+[CLAP_PLUGIN_ERROR] an error occurred when formatting an argument
+[CLAP_PLUGIN_ERROR] an error occurred when formatting an argument
+[CLAP_PLUGIN_ERROR] an error occurred when formatting an argument
+[CLAP_PLUGIN_ERROR] an error occurred when formatting an argument
+[CLAP_PLUGIN_ERROR] an error occurred when formatting an argument
+[CLAP_PLUGIN_ERROR] an error occurred when formatting an argument
+[CLAP_PLUGIN_ERROR] an error occurred when formatting an argument
+[CLAP_PLUGIN_ERROR] an error occurred when formatting an argument
+[CLAP_PLUGIN_ERROR] an error occurred when formatting an argument
+[CLAP_PLUGIN_ERROR] an error occurred when formatting an argument
+[CLAP_PLUGIN_ERROR] an error occurred when formatting an argument
+[CLAP_PLUGIN_ERROR] an error occurred when formatting an argument
+[CLAP_PLUGIN_ERROR] an error occurred when formatting an argument
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.97s
+     Running tests/at10_vst3_abi.rs (x86_64-pc-windows-gnu/debug/deps/at10_vst3_abi-742fe05915c933ed.exe)
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.55s
+19 Windows test executables run, 0 failed
+all 18 test targets ran and passed (232 tests in them)
+[exit status 0]
+
+Notes: 19 executables (18 test targets; xtask's unit tests are `unittests src/main.rs`), 232 tests, 0 failed, inventory
+complete, both Win32 embedding tests included with AT_REQUIRE_DISPLAY=1. The `[CLAP_PLUGIN_ERROR]` lines are the
+plugin's own log of state documents and calls that the negative tests make it refuse; they are expected.

@@ -7,13 +7,19 @@
 //! cargo xtask survey   [--preset NAME] [--input note,chord] [--param key=value ...]   (measurements only)
 //! cargo xtask bench    [--seconds 10] [--target-minutes 10 [--enforce-target]] [--out docs/verification/bench.md]
 //! cargo xtask soak     --minutes 30 [--log docs/verification/logs/soak.txt]
+//! cargo xtask package  [--target x86_64-pc-windows-gnu] [--out dist]
+//! cargo xtask install  --from dist/<package> [--clap-dir DIR] [--vst3-dir DIR] [--force]
+//! cargo xtask abi-smoke --package dist/<package> [--expect-version X.Y.Z]
+//!                      (or --clap <file> and/or --vst3 <bundle-or-file>; exit codes in xtask/src/abi.rs)
 //! ```
 //!
 //! Everything here renders the production engine or loads the real plugin
 //! binaries; nothing is simulated and nothing opens an audio device.
 
+mod abi;
 mod bench;
 mod listen;
+mod package;
 mod scenario;
 
 use at_core::analysis::Stereo;
@@ -177,7 +183,7 @@ fn survey(args: &Args) -> Res<()> {
 }
 
 fn usage() {
-    eprintln!("usage: cargo xtask <render|listen|survey|bench|soak> [options]\nsee xtask/src/main.rs for the options of each command");
+    eprintln!("usage: cargo xtask <render|listen|survey|bench|soak|package|install|abi-smoke> [options]\nsee xtask/src/main.rs for the options of each command");
 }
 
 fn main() {
@@ -194,6 +200,9 @@ fn main() {
         "listen" => listen::run(&args),
         "bench" => bench::bench(&args),
         "soak" => bench::soak(&args),
+        "package" => package::package(&args),
+        "install" => package::install(&args),
+        "abi-smoke" => abi::run(&args),
         _ => {
             usage();
             std::process::exit(2);
