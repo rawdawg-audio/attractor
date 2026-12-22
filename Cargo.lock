@@ -2451,6 +2451,7 @@ version = "0.1.0"
 dependencies = [
  "attractor-core",
  "hound",
+ "serde_json",
  "sha2",
 ]
 

@@ -45,85 +45,90 @@ const U_THOMAS: f64 = (0.30 - 0.208186) / 0.12;
 pub const FACTORY_COUNT: usize = 15;
 
 /// The factory patches, in menu order: five per model.
+///
+/// Output values are balanced by measurement (`cargo xtask listen`): the
+/// loudest one-second window of a single A3 at velocity 0.8 sits at
+/// −26 dBFS RMS, within half a decibel, for every sustained patch (the
+/// percussive "Event Disturbance" is set by its peak instead).
 pub static FACTORY: [FactoryPreset; FACTORY_COUNT] = [
     // ---- Lorenz ----
     FactoryPreset {
         name: "Butterfly Engine",
-        description: "Lorenz, Orbit: the classical butterfly heard along X. A rough, lobe-switching growl whose speed follows the key. Play low and mid keys.",
-        //       model   mode   dyn       rate  proj  infl  width atk   dec    sus   rel    vel  out   seed
-        values: [LORENZ, ORBIT, U_LORENZ, 1.0, 0.0, 0.65, 0.5, 8.0, 300.0, 0.85, 400.0, 0.7, -6.0, 2026.0],
+        description: "Lorenz, Orbit, heard along Z with X and Y on the sides: the butterfly's wing-beat as a rough, breathing growl near the key. Not a tuned pitch. Play low and mid keys; move Dynamics to speed the beat.",
+        //       model   mode   dyn       rate  proj   infl  width atk   dec    sus   rel    vel  out   seed
+        values: [LORENZ, ORBIT, U_LORENZ, 1.0, 0.667, 0.65, 0.6, 8.0, 300.0, 0.85, 400.0, 0.7, 3.5, 2026.0],
     },
     FactoryPreset {
         name: "Edge of Order",
-        description: "Lorenz, Orbit, slow: ρ near the low end of the range, heard along Z. Long irregular pulses; hold a low note and wait.",
-        values: [LORENZ, ORBIT, 0.22, 0.25, 0.667, 0.65, 0.7, 400.0, 1500.0, 0.9, 2500.0, 0.4, -5.0, 1963.0],
+        description: "Lorenz, Orbit, slow, just above the ρ where the system would come to rest: long irregular surges along X. A texture, not a note. Hold a low key and wait; below Dynamics 0.24 it eventually falls silent.",
+        values: [LORENZ, ORBIT, 0.26, 0.25, 0.0, 0.65, 0.8, 400.0, 1500.0, 0.9, 2500.0, 0.4, 1.0, 1963.0],
     },
     FactoryPreset {
         name: "Double Scroll Choir",
-        description: "Lorenz, Tuned: a stable sine at the key, phase-bent by the butterfly. Slow attack, wide; chords shimmer without drifting off pitch.",
-        values: [LORENZ, TUNED, U_LORENZ, 0.5, 0.2, 0.45, 0.9, 350.0, 1200.0, 0.8, 1800.0, 0.5, -6.0, 28.0],
+        description: "Lorenz, Tuned: a sine at the key whose phase drifts with the butterfly, slowly and differently left and right. Slow attack; chords beat gently without leaving their pitch.",
+        values: [LORENZ, TUNED, U_LORENZ, 0.5, 0.2, 0.6, 1.0, 350.0, 1200.0, 0.8, 1800.0, 0.5, -8.0, 28.0],
     },
     FactoryPreset {
         name: "Magnetic Growl",
-        description: "Lorenz, Tuned, full Influence at a high rate: a pitched bass with a restless, buzzing edge. Play below middle C.",
-        values: [LORENZ, TUNED, 0.7, 3.0, 0.0, 1.0, 0.3, 4.0, 180.0, 0.7, 250.0, 0.85, -6.0, 77.0],
+        description: "Lorenz, Tuned, full Influence, the flow at four times the usual speed along Z, exact mono: a punchy pitched bass with a rough, unsteady edge. Play below middle C.",
+        values: [LORENZ, TUNED, 0.7, 4.0, 0.667, 1.0, 0.0, 4.0, 120.0, 0.55, 250.0, 0.85, -2.0, 77.0],
     },
     FactoryPreset {
         name: "Event Disturbance",
-        description: "Lorenz, Orbit, fast and short: a percussive burst of the attractor that decays to nothing. Each strike starts somewhere else.",
-        values: [LORENZ, ORBIT, 0.9, 2.5, 0.333, 0.65, 0.8, 2.0, 220.0, 0.0, 180.0, 0.9, -4.0, 404.0],
+        description: "Lorenz, Orbit, fast and short: a burst of the attractor that dies away by itself. Percussive; every strike starts somewhere else on the butterfly, so no two are alike.",
+        values: [LORENZ, ORBIT, 0.9, 2.5, 0.333, 0.65, 0.8, 2.0, 220.0, 0.0, 180.0, 0.9, 3.0, 404.0],
     },
     // ---- Rössler ----
     FactoryPreset {
         name: "Spiral Bass",
-        description: "Rössler, Tuned: the classical spiral gently wobbling a sine. A round bass with slow internal motion; the default kind of sound.",
-        values: [ROSSLER, TUNED, U_ROSSLER, 1.0, 0.0, 0.6, 0.25, 6.0, 250.0, 0.75, 300.0, 0.8, -6.0, 2026.0],
+        description: "Rössler, Tuned, nearly mono: a sine at the key, bent by the spiral at twice the usual flow speed, with a plucked envelope. A round bass with a slow internal wobble. Play below middle C.",
+        values: [ROSSLER, TUNED, U_ROSSLER, 2.0, 0.0, 0.7, 0.1, 4.0, 700.0, 0.45, 250.0, 0.8, -4.0, 2026.0],
     },
     FactoryPreset {
         name: "Folded Signal",
-        description: "Rössler, Orbit: the spiral itself along X with the fold along Z on the sides. A reedy, almost-periodic tone near the key's pitch.",
-        values: [ROSSLER, ORBIT, U_ROSSLER, 1.0, 0.0, 0.65, 0.6, 15.0, 400.0, 0.8, 500.0, 0.7, -5.0, 57.0],
+        description: "Rössler, Orbit: the chaotic spiral itself along X, with Y and the folding Z on the sides. A reedy, never quite repeating tone about half a semitone above the key.",
+        values: [ROSSLER, ORBIT, U_ROSSLER, 1.0, 0.1, 0.65, 0.9, 40.0, 400.0, 0.8, 500.0, 0.7, 4.5, 57.0],
     },
     FactoryPreset {
         name: "Period Doubling",
-        description: "Rössler, Orbit, c lowered into the period-doubling range: a steady tone with a clear sub-octave. Move Dynamics to hear the orbit split.",
-        values: [ROSSLER, ORBIT, 0.30, 1.0, 0.0, 0.65, 0.4, 10.0, 300.0, 0.85, 400.0, 0.6, -5.0, 1976.0],
+        description: "Rössler, Orbit, c lowered to 3.55 where the orbit closes after two turns: a steady periodic tone with a real octave below. Sweep Dynamics up to hear it split again and dissolve.",
+        values: [ROSSLER, ORBIT, 0.30, 1.0, 0.0, 0.65, 0.4, 10.0, 300.0, 0.85, 400.0, 0.6, 4.0, 1976.0],
     },
     FactoryPreset {
         name: "Tidal Lead",
-        description: "Rössler, Tuned, fast flow and strong Influence: a singing lead whose brightness surges with the spiral. Play melodies above middle C.",
-        values: [ROSSLER, TUNED, 0.8, 2.0, 0.15, 0.85, 0.45, 12.0, 350.0, 0.7, 450.0, 0.75, -6.0, 310.0],
+        description: "Rössler, Tuned, the flow at four times the usual speed and strong Influence, wide: a sustained lead at the key's pitch with a quick, irregular shimmer. Play melodies above middle C.",
+        values: [ROSSLER, TUNED, 0.8, 4.0, 0.15, 0.85, 0.8, 40.0, 350.0, 0.9, 600.0, 0.75, -6.5, 310.0],
     },
     FactoryPreset {
         name: "Slow Collapse",
-        description: "Rössler, Tuned, very slow flow along Z: mostly a pure tone, with the fold arriving now and then as a swell of colour. Long release.",
-        values: [ROSSLER, TUNED, U_ROSSLER, 0.125, 0.667, 0.9, 0.7, 900.0, 2500.0, 0.85, 5000.0, 0.3, -6.0, 9.0],
+        description: "Rössler, Tuned, the slowest flow, heard along Z: almost a pure tone, with the fold arriving now and then as a brief change of colour. Long attack and release.",
+        values: [ROSSLER, TUNED, U_ROSSLER, 0.125, 0.667, 0.9, 0.7, 900.0, 2500.0, 0.85, 5000.0, 0.3, -8.0, 9.0],
     },
     // ---- Thomas ----
     FactoryPreset {
         name: "Cyclic Glass",
-        description: "Thomas, Tuned: a clear bell-like tone with slow, symmetric colour changes. Short attack, long decay; play single notes high up.",
-        values: [THOMAS, TUNED, U_THOMAS, 1.0, 0.0, 0.7, 0.6, 3.0, 2200.0, 0.15, 1800.0, 0.85, -6.0, 208.0],
+        description: "Thomas, Tuned: a struck tone at the key with a long decay, its colour turning slowly as the system walks. Play single notes high up.",
+        values: [THOMAS, TUNED, U_THOMAS, 1.0, 0.0, 0.7, 0.6, 3.0, 2200.0, 0.15, 1800.0, 0.85, -5.5, 208.0],
     },
     FactoryPreset {
         name: "Labyrinth",
-        description: "Thomas, Orbit: the wandering walk between the system's cells. A hollow, unstable tone that never quite repeats.",
-        values: [THOMAS, ORBIT, U_THOMAS, 1.0, 0.0, 0.65, 0.8, 20.0, 500.0, 0.8, 700.0, 0.6, -4.0, 186.0],
+        description: "Thomas, Orbit, b lowered to 0.18 where the walk between the system's cells is chaotic: a hollow, wandering, low-pitched murmur. A texture more than a note.",
+        values: [THOMAS, ORBIT, 1.0, 1.0, 0.0, 0.65, 0.8, 20.0, 500.0, 0.8, 700.0, 0.6, -1.0, 186.0],
     },
     FactoryPreset {
         name: "Symmetry Break",
-        description: "Thomas, Orbit, b lowered: wider excursions and rougher motion. The three coordinates are spread across the stereo field.",
-        values: [THOMAS, ORBIT, 1.0, 1.5, 0.5, 0.65, 1.0, 5.0, 350.0, 0.7, 350.0, 0.8, -4.0, 3.0],
+        description: "Thomas, Orbit, on a closed orbit (b = 0.216): a steady, hollow periodic tone about an octave below the key. Left and right are the same wave a third of a period apart.",
+        values: [THOMAS, ORBIT, 0.7, 1.0, 0.0, 0.65, 1.0, 5.0, 350.0, 0.8, 350.0, 0.8, 4.5, 3.0],
     },
     FactoryPreset {
         name: "Alien Reed",
-        description: "Thomas, Tuned, fast flow and full Influence: a nasal, vocal reed with a restless second harmonic. Play short phrases.",
-        values: [THOMAS, TUNED, 0.9, 4.0, 0.333, 1.0, 0.35, 25.0, 200.0, 0.8, 220.0, 0.8, -6.0, 51.0],
+        description: "Thomas, Tuned, the flow at four times the usual speed, full Influence, wide: a nasal tone at the key whose second harmonic and stereo image never sit still. Play sustained phrases.",
+        values: [THOMAS, TUNED, 0.9, 4.0, 0.333, 1.0, 0.9, 60.0, 300.0, 0.9, 350.0, 0.8, -6.0, 51.0],
     },
     FactoryPreset {
         name: "Pendular Veil",
-        description: "Thomas, Tuned, slow and wide: a soft pad whose stereo image swings as the system turns. Hold chords.",
-        values: [THOMAS, TUNED, 0.55, 0.25, 0.1, 0.55, 1.0, 600.0, 1800.0, 0.8, 3000.0, 0.4, -6.0, 1999.0],
+        description: "Thomas, Tuned, slow and wide: a soft pad at the key whose stereo image swings as the system turns. Hold chords.",
+        values: [THOMAS, TUNED, 0.55, 0.25, 0.1, 0.55, 1.0, 600.0, 1800.0, 0.8, 3000.0, 0.4, -8.0, 1999.0],
     },
 ];
 

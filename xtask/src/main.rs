@@ -2,13 +2,18 @@
 //!
 //! ```text
 //! cargo xtask render   --preset "Spiral Bass" --input chord --seconds 12 --out spiral.wav
-//!                      [--rate 48000] [--param key=value ...]
+//!                      [--rate 48000] [--seed N] [--param key=value ...]
+//! cargo xtask listen   --out artifacts/listening [--manifest docs/verification/listening-manifest.md]
+//! cargo xtask survey   [--preset NAME] [--input note,chord] [--param key=value ...]   (measurements only)
+//! cargo xtask bench    [--seconds 10] [--target-minutes 10 [--enforce-target]] [--out docs/verification/bench.md]
+//! cargo xtask soak     --minutes 30 [--log docs/verification/logs/soak.txt]
 //! ```
 //!
 //! Everything here renders the production engine or loads the real plugin
 //! binaries; nothing is simulated and nothing opens an audio device.
 
 mod bench;
+mod listen;
 mod scenario;
 
 use at_core::analysis::Stereo;
@@ -172,7 +177,7 @@ fn survey(args: &Args) -> Res<()> {
 }
 
 fn usage() {
-    eprintln!("usage: cargo xtask <render|survey|bench|soak> [options]\nsee xtask/src/main.rs for the options of each command");
+    eprintln!("usage: cargo xtask <render|listen|survey|bench|soak> [options]\nsee xtask/src/main.rs for the options of each command");
 }
 
 fn main() {
@@ -186,6 +191,7 @@ fn main() {
     let result = match cmd.as_str() {
         "render" => render(&args),
         "survey" => survey(&args),
+        "listen" => listen::run(&args),
         "bench" => bench::bench(&args),
         "soak" => bench::soak(&args),
         _ => {

@@ -15,7 +15,9 @@
 pub mod library;
 pub mod port;
 pub mod theme;
+pub mod trajectory;
 pub mod ui;
+pub mod views;
 pub mod window;
 
 pub use port::{HostPort, LoopbackPort, PortEvent};

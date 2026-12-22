@@ -12,6 +12,21 @@ pub const ACCENT: Color32 = Color32::from_rgb(140, 110, 255);
 pub const COLD: Color32 = Color32::from_rgb(90, 200, 250);
 pub const WARN: Color32 = Color32::from_rgb(255, 170, 70);
 pub const HOT: Color32 = Color32::from_rgb(255, 90, 90);
+/// Accent of the Lorenz system.
+pub const LORENZ: Color32 = Color32::from_rgb(80, 210, 235);
+/// Accent of the Rössler system.
+pub const ROSSLER: Color32 = Color32::from_rgb(255, 180, 70);
+/// Accent of the Thomas system.
+pub const THOMAS: Color32 = Color32::from_rgb(235, 95, 215);
+
+/// The accent colour of a model: Lorenz cyan, Rössler amber, Thomas magenta.
+pub fn accent(model: at_core::dynamics::Model) -> Color32 {
+    match model {
+        at_core::dynamics::Model::Lorenz => LORENZ,
+        at_core::dynamics::Model::Rossler => ROSSLER,
+        at_core::dynamics::Model::Thomas => THOMAS,
+    }
+}
 
 /// Applies the theme to a context. Idempotent.
 pub fn apply(ctx: &egui::Context) {

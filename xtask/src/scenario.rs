@@ -9,6 +9,7 @@ use at_core::params::{ParamId as P, ParamValues};
 
 /// A named performance.
 pub struct Scenario {
+    pub name: String,
     /// What is played, for the manifest.
     pub description: String,
     pub timeline: Timeline,
@@ -18,8 +19,8 @@ pub struct Scenario {
     pub frames: u64,
 }
 
-pub const NAMES: [&str; 14] =
-    ["c2", "note", "a4", "high", "repeat", "chord", "drone", "sweep", "octaves", "velocity", "bend", "pedal", "steal", "silence"];
+pub const NAMES: [&str; 15] =
+    ["c2", "note", "a4", "high", "repeat", "tour", "chord", "drone", "sweep", "octaves", "velocity", "bend", "pedal", "steal", "silence"];
 
 fn on(t: &mut Timeline, at: u64, channel: u8, key: u8, velocity: f32) {
     t.at(at, EventKind::NoteOn { origin: Origin::Midi, channel, key, note_id: -1, velocity });
@@ -62,6 +63,13 @@ pub fn build(name: &str, rate: f64, seconds: f64) -> Res<Scenario> {
                 t.note(i * step, step * 8 / 10, 0, 57, 0.8);
             }
             "A3 six times at velocity 0.8: each strike starts from a different warm state".to_owned()
+        }
+        "tour" => {
+            let step = hold / 7;
+            for (i, key) in [36u8, 57, 69, 84, 57, 57, 57].iter().enumerate() {
+                t.note(i as u64 * step, step * 8 / 10, 0, *key, 0.8);
+            }
+            "C2, A3, A4, C6, then A3 three more times (keys 36 57 69 84 57 57 57) at velocity 0.8: a low, a middle and a high note, and the same note repeated".to_owned()
         }
         "chord" => {
             for (i, key) in [45u8, 52, 57, 60, 64].iter().enumerate() {
@@ -138,7 +146,7 @@ pub fn build(name: &str, rate: f64, seconds: f64) -> Res<Scenario> {
         "silence" => "no notes: the instrument idles".to_owned(),
         other => return Err(format!("unknown scenario `{other}` ({})", NAMES.join(", ")).into()),
     };
-    Ok(Scenario { description, timeline: t, released_at: hold, frames })
+    Ok(Scenario { name: name.to_owned(), description, timeline: t, released_at: hold, frames })
 }
 
 pub struct Rendered {
