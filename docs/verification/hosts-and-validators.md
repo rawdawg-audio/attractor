@@ -80,6 +80,6 @@ A validator is not a host. Neither replaces the other.
 
 | Host | System | Result |
 |---|---|---|
-| rawDAWg, unmodified, isolated | Linux | see [rawdawg.md](rawdawg.md) and [rawdawg-host-findings.md](rawdawg-host-findings.md) |
+| rawDAWg 0.1.0 (`15e35b3`), unmodified, built in a scratch clone, isolated | Linux | **Journey run for CLAP and VST3**: 16 machine-checked results pass per format, the live picture in the editor is blocked by the faster-than-real-time null audio device: [rawdawg.md](rawdawg.md). Host limitations found (none worked around): [rawdawg-host-findings.md](rawdawg-host-findings.md). Nothing was heard |
 | rawDAWg | Windows | NOT RUN |
 | Any other host (REAPER, Bitwig, Ardour, …) | both | NOT RUN: none is installed; installing one needs the owner's approval |

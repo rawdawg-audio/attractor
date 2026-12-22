@@ -26,7 +26,7 @@ Intel Core i7-12650H, WSL2 (Linux 5.15.167.4-microsoft-standard-WSL2) on Windows
 | 5 | AT-07 state, presets, CLI | done; 15 presets chosen from a measured map and balanced by measurement |
 | 6 | AT-09/10 adapters | done on Linux and as Windows (gnu build) executables; validators not run |
 | 7 | AT-08 editor, AT-11 presets | done; six real screenshots; 64-file listening set |
-| 8 | AT-12/13/14 | resilience tests, 30-minute soak, mutation check, packages, ABI smoke, licence audit, Windows (gnu) run and a local release replay done; **rawDAWg journey in progress** (background agent, files `scripts/rawdawg_*.py` uncommitted) |
+| 8 | AT-12/13/14 | resilience tests, 30-minute soak, mutation check, packages, ABI smoke, licence audit, Windows (gnu) run, a local release replay and the rawDAWg journey (both formats, Linux) done |
 | 9 | AT-15 owner listening | NOT RUN (owner) |
 
 The gate table is `docs/verification/README.md`; measured numbers are in `docs/verification/acceptance.md`.
@@ -78,7 +78,7 @@ c79d09daae23273e2d390d052f1c010012ff941c8902f511f82dd6a61ee2f926  Attractor.clap
 | AT-06 timing on dedicated hardware | NOT RUN: only shared-machine indications exist |
 | AT-09 / AT-10 validators | NOT RUN: `clap-validator`, `pluginval`, Steinberg `validator` are not on the machine; running downloaded binaries needs the owner's approval. Commands in `docs/verification/hosts-and-validators.md` |
 | AT-13 Windows MSVC, Ubuntu under Xvfb, CI and Release workflows, signing | NOT RUN: no push authorized, no MSVC toolchain here |
-| AT-14 rawDAWg journey | IN PROGRESS; any other host: NOT RUN (none installed) |
+| AT-14 | PARTIAL: rawDAWg `15e35b3` (unmodified, isolated, built in a scratch clone) ran the journey in both formats, 16 machine-checked results PASS each (`docs/verification/rawdawg.md`). BLOCKED there: the live trajectory and scope (the null audio device runs faster than real time). NOT RUN: hearing, bend/sustain, live MIDI, automation clips, Windows, any other host |
 | AT-12 adapters under a 30-minute soak | NOT RUN: the soak drives the engine; the adapters have ABI tests, not a long run |
 
 ## Known defects and risks
@@ -88,6 +88,17 @@ c79d09daae23273e2d390d052f1c010012ff941c8902f511f82dd6a61ee2f926  Attractor.clap
 * The benchmark depends on what else runs on this machine (see acceptance.md, AT-06).
 * The CLAP `NOTE_END` rule was decided from memory of the upstream header (ADR 0005).
 * The CI and Release workflows have never executed anywhere.
+* **Editor under sustained telemetry loss.** When a host processes faster than real time with the editor open
+  (rawDAWg on the null audio device; presumably any offline bounce), the telemetry rings overflow on every editor
+  frame; the editor then restarts its picture every frame and shows an empty portrait, an empty scope and a growing
+  gap counter. Meters stay live and the sound is unaffected. This follows the TDD literally (clear on a dropped
+  discontinuity) but is a poor experience. Proposed fix, not implemented: have `Telemetry::publish` mark the first
+  record after a loss (a spare bit of the trajectory record, a sentinel in the scope ring) so the editor can keep
+  the newest contiguous run instead of discarding the whole batch; one `at08_editor` test asserts today's behaviour
+  and would change with it.
+* rawDAWg (host findings, not worked around): its offline export still renders no third-party instrument; it has no
+  VST3 `IMidiMapping` (no bend or sustain for a VST3 instrument); controllers reach CLAP plugins only as MIDI; it
+  does not read plugin output events (`NOTE_END`). It does read and compensate the 16-frame latency.
 
 ## Owner decisions needed
 
@@ -104,11 +115,10 @@ c79d09daae23273e2d390d052f1c010012ff941c8902f511f82dd6a61ee2f926  Attractor.clap
 
 ## Next action
 
-1. When the host-journey agent reports: review `scripts/rawdawg_journey.py`, `scripts/rawdawg_drive.py`,
-   `docs/verification/rawdawg.md` and `rawdawg-host-findings.md`, fill the AT-14 row of
-   `docs/verification/README.md`, commit. If it was cut off, finish the journey from those files (Mandelbrot's
-   `docs/verification/rawdawg.md` shows the method).
-2. Owner: listen to `artifacts/listening/` (`cargo xtask listen --out artifacts/listening`) and decide items 1 and 2
+1. Owner: listen to `artifacts/listening/` (`cargo xtask listen --out artifacts/listening`) and decide the items
    above; approve or refuse validators and a push.
-3. After a push is authorized: let CI run on Ubuntu 22.04 and Windows 2022 (MSVC), then the Release workflow as a
+2. After a push is authorized: let CI run on Ubuntu 22.04 and Windows 2022 (MSVC), then the Release workflow as a
    dry run.
+3. Implement the telemetry gap marker (see "Known defects and risks"), then re-run `at08_editor`, the journey
+   and `python3 scripts/mutation_check.py` (a full run on the final commit is owed anyway).
+4. A dedicated-hardware benchmark and, if a sound card is available, a real-time device run.
