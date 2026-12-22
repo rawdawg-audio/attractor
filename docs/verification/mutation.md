@@ -251,6 +251,26 @@ not build is INVALID, never KILLED. SURVIVED means the guarding test still passe
 
 212 of 221 mutations killed, 9 survived, 0 invalid or not applied. Working tree of every clone restored: `git diff` is empty for every mutated file.
 
+## Follow-up: the six gaps were closed (commit after the run above)
+
+The table above is the run on commit `3304878` and is kept as it was. Its six survivors that were real gaps got a
+test each, and one of them a small source change so the check can be reached; the three others are analysed below
+and stay as they are. Each former survivor was then re-run alone in a private clone of the commit that added the
+tests (`python3 scripts/mutation_check.py --only <name>`, exit 0 each):
+
+| Mutant | Test that now kills it |
+|---|---|
+| `sustain-scope` | `at04_voices::the_sustain_pedal_holds_its_own_channel_only` (two pedals, one deferred key-up on each channel) |
+| `cc121-bend` | `at04_voices::channel_mode_messages_do_what_they_say` (a key pressed after CC121 reads its unbent frequency) |
+| `bend-jump` | `at03_pitch_audio::semitones_octaves_and_bend_endpoints_track` (2.5 ms after a bend the pitch is 39 % of the way) |
+| `gain-unsmoothed` | the same test (10 ms into an Output step the level is between 1.2× and 1.6×) |
+| `idle-ignores-decimator` | `at04_voices::native_note_ids_wildcards_and_chokes` (not idle eight frames after a choke, idle after 33) |
+| `warm-degenerate` | `seed::tests::a_collapsed_table_is_recognised` (the check is now `verify_spread`, tested with a collapsed table) |
+
+After this, 218 of 221 mutants are killed; the three left are `decimator-drain` (equivalent: an all-zero convolution
+is already exactly zero) and `state-non-finite` and `fault-poisons-output` (second checks behind a first one that
+refuses the same input). A full re-run of all 221 on the final commit is still to be done.
+
 ## Survivors
 
 Nine mutants were not detected by the test named for them. None was removed from the list. Each was looked at:
