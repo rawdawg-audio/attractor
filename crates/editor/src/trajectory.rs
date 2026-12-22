@@ -21,10 +21,6 @@ use std::sync::OnceLock;
 pub const MAX_POINTS: usize = 2048;
 /// Output frames kept for the scope.
 pub const SCOPE_FRAMES: usize = 1024;
-/// More records than this in one frame mean the editor was not drawing for
-/// a long time and the ring may have been full: the series starts again.
-const TRAJECTORY_BURST: usize = TRAJECTORY_RING / 2;
-const SCOPE_BURST: usize = SCOPE_RING * 3 / 4;
 
 /// The live records of one voice, oldest first. Consecutive entries are
 /// consecutive records of the same note with nothing lost between them, so
@@ -85,18 +81,19 @@ impl Feed {
     /// Takes everything published since the last call. The first call turns
     /// publishing on and discards what an earlier editor left in the rings.
     pub fn poll(&mut self, telemetry: &Telemetry) {
-        let Some(seen) = self.seen_dropped else {
+        if self.seen_dropped.is_none() {
             telemetry.set_enabled(true);
             telemetry.drain_trajectory(|_| {});
             telemetry.drain_scope(|_, _| {});
             self.seen_dropped = Some(telemetry.dropped());
             return;
-        };
-        // A ring only refuses records while it is full, that is before this
-        // drain starts, so a changed counter means: what is in the ring now
-        // does not continue what was drawn before.
-        let dropped = telemetry.dropped();
-        self.seen_dropped = Some(dropped);
+        }
+        // The transport marks the first record that got through after a loss
+        // (`after_gap`, and a NaN pair in the scope ring). Everything before
+        // a marker continues what was drawn; at a marker the picture starts
+        // over, so nothing is ever joined across a gap, and the newest
+        // unbroken run is always shown, however much was lost before it.
+        self.seen_dropped = Some(telemetry.dropped());
         self.batch.clear();
         let batch = &mut self.batch;
         telemetry.drain_trajectory(|p| {
@@ -104,30 +101,30 @@ impl Feed {
                 batch.push(p);
             }
         });
-        if dropped.0 != seen.0 || self.batch.len() >= TRAJECTORY_BURST {
-            self.series.clear();
-            self.gaps = self.gaps.saturating_add(1);
-        } else {
-            for p in self.batch.drain(..) {
-                self.series.push(p);
+        for p in self.batch.drain(..) {
+            if p.after_gap {
+                self.series.clear();
+                self.gaps = self.gaps.saturating_add(1);
             }
+            self.series.push(p);
         }
         self.frames.clear();
         let frames = &mut self.frames;
         telemetry.drain_scope(|l, r| {
-            if frames.len() < SCOPE_RING {
+            if frames.len() < SCOPE_RING + 1 {
                 frames.push([l, r]);
             }
         });
-        if dropped.1 != seen.1 || self.frames.len() >= SCOPE_BURST {
-            self.scope.clear();
-        } else {
-            for f in self.frames.drain(..) {
-                if self.scope.len() >= SCOPE_FRAMES {
-                    self.scope.pop_front();
-                }
-                self.scope.push_back(f);
+        for f in self.frames.drain(..) {
+            if f[0].is_nan() {
+                // The marker of a loss: not a frame.
+                self.scope.clear();
+                continue;
             }
+            if self.scope.len() >= SCOPE_FRAMES {
+                self.scope.pop_front();
+            }
+            self.scope.push_back(f);
         }
     }
 
@@ -216,7 +213,7 @@ mod tests {
     use super::*;
 
     fn point(serial: u32, model: u8, x: f32) -> TrajectoryPoint {
-        TrajectoryPoint { x, y: 0.0, z: 0.0, serial, model, capped: false }
+        TrajectoryPoint { x, y: 0.0, z: 0.0, serial, model, capped: false, after_gap: false }
     }
 
     #[test]

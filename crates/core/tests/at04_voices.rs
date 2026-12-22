@@ -120,6 +120,16 @@ fn polyphony_grows_to_eight_and_the_ninth_note_steals_the_oldest() {
     assert_eq!((m.steals, m.voices, m.residuals), (1, 8, 0));
     // The ledger still knows the stolen key (a tombstone), so nine logical notes are held.
     assert_eq!(rig.e.bank().held_notes(), 9);
+    // A tombstone cannot sound again, so it does not keep the tail open: once the eight voices
+    // are released the tail is finite although that key-up has not arrived.
+    let mut other = Rig::new(&quick());
+    let nine: Vec<EventKind> = (0..9).map(|k| midi_on(0, 41 + k)).collect();
+    other.play(&nine, 64);
+    assert_eq!(other.e.tail(), Tail::Infinite);
+    let offs: Vec<EventKind> = (1..9).map(|k| midi_off(0, 41 + k)).collect();
+    other.play(&offs, 4000);
+    assert_eq!((other.voices(), other.e.bank().held_notes()), (0, 1), "one tombstone is left");
+    assert_eq!(other.e.tail(), Tail::Frames(release_tail_frames(FS)), "a tombstone does not hold the tail open");
     // Its late note-off consumes the tombstone and releases nothing.
     rig.play(&[midi_off(0, 41)], 64);
     assert_eq!((rig.e.bank().held_notes(), rig.held_keys().len()), (8, 8));
@@ -425,6 +435,17 @@ fn reset_and_panic_leave_nothing_behind() {
     rig.run(8);
     assert!(rig.ends.is_empty(), "a reset reports nothing: the host knows");
     assert_eq!(rig.peak_of_last(8), 0.0, "no tail after a reset");
+    // Release-all (what a processing restart asks for): every key and pedal let go, nothing cut.
+    let mut soft = Rig::new(&quick().with(P::Release, 100.0));
+    soft.play(&[EventKind::Sustain { channel: 1, down: true }, midi_on(0, 60), native_on(1, 64, 5), midi_on(1, 67)], 500);
+    soft.play(&[midi_off(1, 67)], 10);
+    soft.e.release_all();
+    assert_eq!((soft.voices(), soft.e.bank().held_notes(), soft.held_keys().len()), (3, 0, 0), "all three are releasing, none was cut");
+    assert!(!soft.e.bank().sustain_down(1) && soft.e.bank().next_serial() == 3);
+    soft.run(200);
+    assert!(soft.peak_of_last(100) > 0.0, "the release is audible, not a cut");
+    soft.run(6000);
+    assert_eq!((soft.voices(), soft.ends.len()), (0, 3));
     // The patch survives both.
     assert_eq!(rig.e.values(), &quick());
     // After a reset the same performance sounds the same as on a fresh engine.

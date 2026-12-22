@@ -95,14 +95,12 @@ Both were smoke-tested with `abi-smoke` after this build (exit 0).
 * The benchmark depends on what else runs on this machine (see acceptance.md, AT-06).
 * The CLAP `NOTE_END` rule was decided from memory of the upstream header (ADR 0005).
 * The CI and Release workflows have never executed anywhere.
-* **Editor under sustained telemetry loss.** When a host processes faster than real time with the editor open
-  (rawDAWg on the null audio device; presumably any offline bounce), the telemetry rings overflow on every editor
-  frame; the editor then restarts its picture every frame and shows an empty portrait, an empty scope and a growing
-  gap counter. Meters stay live and the sound is unaffected. This follows the TDD literally (clear on a dropped
-  discontinuity) but is a poor experience. Proposed fix, not implemented: have `Telemetry::publish` mark the first
-  record after a loss (a spare bit of the trajectory record, a sentinel in the scope ring) so the editor can keep
-  the newest contiguous run instead of discarding the whole batch; one `at08_editor` test asserts today's behaviour
-  and would change with it.
+* **Code review of 2026-12-22 (six findings, all fixed):** VST3 calls that find the engine taken are now counted
+  (`ProcLink::skipped_blocks`); the editor keeps the newest unbroken run when telemetry is lost (a gap marker in
+  the transport) instead of going blank; VST3 `setProcessing(true)` releases instead of resetting; a tombstone no
+  longer keeps the tail infinite; performance events ignored by a zero-frame call are counted
+  (`Meter::flush_ignored`); an event at offset == block length is admitted as the next call's first frame. The
+  rawDAWg journey has **not** been re-run since, so the live picture inside the host is still unconfirmed there.
 * rawDAWg (host findings, not worked around): its offline export still renders no third-party instrument; it has no
   VST3 `IMidiMapping` (no bend or sustain for a VST3 instrument); controllers reach CLAP plugins only as MIDI; it
   does not read plugin output events (`NOTE_END`). It does read and compensate the 16-frame latency.
@@ -125,6 +123,6 @@ Both were smoke-tested with `abi-smoke` after this build (exit 0).
    above; approve or refuse validators and a push.
 2. After a push is authorized: let CI run on Ubuntu 22.04 and Windows 2022 (MSVC), then the Release workflow as a
    dry run.
-3. Implement the telemetry gap marker (see "Known defects and risks"), then re-run `at08_editor`, the journey
-   and `python3 scripts/mutation_check.py`.
+3. Re-run the rawDAWg journey (`python3 scripts/rawdawg_journey.py`) on the fixed editor and the full mutation
+   check on the final commit.
 4. A dedicated-hardware benchmark and, if a sound card is available, a real-time device run.

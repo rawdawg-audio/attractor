@@ -151,13 +151,50 @@ fn events_take_effect_at_their_frame_not_at_the_block_boundary() {
             assert!(first > at as usize && first <= at as usize + 40, "{name} at {at}: the output first differs at {first}");
         }
     }
-    // The last frame of a block is a valid offset; the frame after it is not in the block.
+    // The last frame of a block is a valid offset.
     let mut e = engine(fs, &v);
     let mut b = EventBuffer::new();
     b.push(63, midi_on(0, 60, 1.0));
     let (mut l, mut r) = ([0.0f32; 64], [0.0f32; 64]);
     assert!(!e.process(&b, &mut l, &mut r).rejected);
     assert_eq!(e.active_voices(), 1);
+    // An offset equal to the block length is the first frame of the next call: admitted, applied
+    // after this call's last frame, and bit-identical to sending it as offset 0 of the next call.
+    let two_calls = |at_end: bool| -> (Vec<f32>, Vec<u32>) {
+        let mut e = engine(fs, &v);
+        let mut b = EventBuffer::new();
+        let (mut l, mut r) = (vec![0.0f32; 512], vec![0.0f32; 512]);
+        b.push(0, EventKind::note_on(0, 60, 7, 1.0).unwrap());
+        if at_end {
+            b.push(256, EventKind::note_on(0, 67, 8, 1.0).unwrap());
+            b.push(256, EventKind::note_choke(0, 60, 7).unwrap());
+        }
+        assert!(!e.process(&b, &mut l[..256], &mut r[..256]).rejected, "an offset at the block length is admitted");
+        let mut ends = Vec::new();
+        e.drain_note_ends(|end| {
+            ends.push(end.offset);
+            true
+        });
+        b.clear();
+        if !at_end {
+            b.push(0, EventKind::note_on(0, 67, 8, 1.0).unwrap());
+            b.push(0, EventKind::note_choke(0, 60, 7).unwrap());
+        }
+        e.process(&b, &mut l[256..], &mut r[256..]);
+        e.drain_note_ends(|end| {
+            ends.push(256 + end.offset);
+            true
+        });
+        (l, ends)
+    };
+    let (at_end, ends_at_end) = two_calls(true);
+    let (at_start, ends_at_start) = two_calls(false);
+    assert_eq!(at_end, at_start, "offset == frames is offset 0 of the next call");
+    assert_eq!(
+        (ends_at_end, ends_at_start),
+        (vec![255], vec![256]),
+        "an end at the block's edge is stamped inside the block it was reported in"
+    );
 }
 
 #[test]
@@ -230,6 +267,7 @@ fn a_zero_frame_call_is_a_parameter_flush_and_nothing_else() {
     assert!(!status.rejected && status.silent);
     assert_eq!((flushed.values().get(P::Width), flushed.values().get(P::OutputDb)), (1.0, 3.0), "visible to a state query at once");
     assert_eq!(flushed.active_voices(), 1, "no note was started by the flush");
+    assert_eq!(flushed.take_meter().flush_ignored, 2, "the note-on and the pedal were ignored, and that is counted");
     assert!(!flushed.bank().sustain_down(0));
     // The same values as ordinary automation on the first frame of the next block.
     b.clear();
@@ -269,10 +307,10 @@ fn a_malformed_call_is_rejected_as_a_whole_and_the_next_one_plays() {
             }),
         ),
         (
-            "an offset at the block length",
+            "an offset past the block length",
             Box::new(|b| {
                 b.push(3, EventKind::Param { id: P::Width, plain: 1.0 });
-                b.push(256, EventKind::Param { id: P::Rate, plain: 4.0 });
+                b.push(257, EventKind::Param { id: P::Rate, plain: 4.0 });
             }),
         ),
         ("an offset far outside", Box::new(|b| b.push(u32::MAX, EventKind::Param { id: P::Width, plain: 1.0 }))),

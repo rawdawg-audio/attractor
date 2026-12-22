@@ -1477,11 +1477,11 @@ fn lifecycle_tail_latency_and_sample_rate_changes() {
     // SAFETY: a null `ProcessData` is refused, not dereferenced.
     assert_ne!(unsafe { p.processor.process(std::ptr::null_mut()) }, kResultOk);
 
-    // setProcessing(true) is the reset point: held notes, pedals and bends are gone, the patch stays.
+    // setProcessing(true) after a pause lets go of every key and pedal: held notes fade with their
+    // release, nothing is cut, the patch stays. (A fresh engine comes only with setActive.)
     let mut t = Timeline::new();
     t.at(0, native_on(0, 69, 1, 1.0));
     t.at(0, EventKind::Sustain { channel: 0, down: true });
-    t.at(0, EventKind::PitchBend { channel: 0, value: 1.0 });
     let (sounding, _) = run(&p.processor, &mut t, 512, &[64]);
     assert!(sounding.peak() > 0.0 && tail() == kInfiniteTail);
     let patch = component_state(&p);
@@ -1490,16 +1490,13 @@ fn lifecycle_tail_latency_and_sample_rate_changes() {
         assert_eq!(p.processor.setProcessing(0), kResultOk);
         assert_eq!(p.processor.setProcessing(1), kResultOk);
     }
-    let (after, flags) = run(&p.processor, &mut Timeline::new(), 256, &[64]);
-    assert!(after.l.iter().chain(after.r.iter()).all(|v| v.to_bits() == 0), "a reset leaves no tail");
-    assert!(flags.iter().all(|f| *f == 0b11) && tail() != kInfiniteTail);
+    let (after, _) = run(&p.processor, &mut Timeline::new(), 256, &[64]);
+    assert!(after.peak() > 0.5 * sounding.peak(), "the note is releasing, not cut");
+    assert!(tail() != kInfiniteTail, "nothing is held any more: key and pedal were let go");
     assert_eq!(component_state(&p), patch);
-    // After the reset the instrument is the engine from its start: the same note gives the same samples again.
-    let mut again = Timeline::new();
-    again.at(0, native_on(0, 69, 1, 1.0));
-    let (replay, _) = run(&p.processor, &mut again, 512, &[64]);
-    let (fresh, _) = render(&PluginState::from_bytes(&patch).unwrap().params, FS, &mut again, 512, &[64]);
-    assert!(replay.bit_equal(&fresh), "identical replay after a reset (the bend and the note-on serial were cleared)");
+    // The default release is 0.8 s: two seconds later the output is exact silence and flagged so.
+    let (later, flags) = run(&p.processor, &mut Timeline::new(), 2 * FS as usize, &[512]);
+    assert!(later.l[later.len() - 512..].iter().all(|v| v.to_bits() == 0) && flags.last() == Some(&0b11), "the released note ended");
     deactivate(&p);
 
     // Activation, deactivation and termination in any number and order.
@@ -1599,8 +1596,8 @@ fn malformed_events_are_dropped_and_over_budget_calls_are_rejected_whole() {
     rejected("3000 notes and 3000 points", &flood);
     let mut late = BlockInput::default();
     late.points.push((P::Width.id(), 3, 0.9));
-    late.points.push((P::Width.id(), 512, 0.1));
-    rejected("a point at the block's length", &late);
+    late.points.push((P::Width.id(), 513, 0.1));
+    rejected("a point past the block's length", &late);
     let mut early = BlockInput::default();
     early.points.push((P::Width.id(), -1, 0.9));
     rejected("a point at a negative offset", &early);
@@ -1612,8 +1609,8 @@ fn malformed_events_are_dropped_and_over_budget_calls_are_rejected_whole() {
     early.events.push(note_off_event(-7, 0, 60, 8));
     rejected("a note-off at a negative offset", &early);
     let mut controller = BlockInput::default();
-    controller.points.push((midi_param_id(0, MidiKind::Sustain), 512, 1.0));
-    rejected("a controller point at the block's length", &controller);
+    controller.points.push((midi_param_id(0, MidiKind::Sustain), 513, 1.0));
+    rejected("a controller point past the block's length", &controller);
 
     // More queues than there are parameters: refused without reading them all.
     let call = |changes: &ComPtr<IParameterChanges>, out: &mut Stereo| -> (tresult, u64) {

@@ -134,6 +134,10 @@ pub struct TrajectoryPoint {
     pub model: u8,
     /// The voice's flow was limited by the step budget on that tick.
     pub capped: bool,
+    /// Set by the transport ([`crate::rt::Telemetry`]) on the first record
+    /// delivered after records were lost: it does not continue the one
+    /// before it. The engine always stages `false`.
+    pub after_gap: bool,
 }
 
 /// Real measurements of the audio thread since the last [`Engine::take_meter`].
@@ -181,6 +185,9 @@ pub struct Meter {
     pub malformed_events: u32,
     /// Ended notes nobody collected.
     pub note_ends_dropped: u32,
+    /// Performance events (notes, pedals, bends) that arrived in a call of
+    /// zero frames and were ignored: a flush applies automation only.
+    pub flush_ignored: u32,
 }
 
 /// The output stage: exactly linear up to 0.85, then
@@ -250,6 +257,7 @@ pub struct Engine {
     output_faults: u32,
     rejected_calls: u32,
     malformed: u32,
+    flush_ignored: u32,
     /// Host frames since the last trajectory record.
     trajectory_clock: u32,
     trajectory: Box<[TrajectoryPoint; TRAJECTORY_STAGE]>,
@@ -311,6 +319,7 @@ impl Engine {
             output_faults: 0,
             rejected_calls: 0,
             malformed: 0,
+            flush_ignored: 0,
             trajectory_clock: 0,
             trajectory: Box::new([TrajectoryPoint::default(); TRAJECTORY_STAGE]),
             trajectory_len: 0,
@@ -542,6 +551,7 @@ impl Engine {
             serial: v.serial as u32,
             model: v.model.index() as u8,
             capped: v.capped(),
+            after_gap: false,
         };
         self.trajectory_len += 1;
     }
@@ -568,15 +578,17 @@ impl Engine {
     ///
     /// **Admission.** The events are checked as a whole before anything is
     /// applied: the buffer must not have overflowed, offsets must not
-    /// decrease, and every offset must be inside the block. A call that
+    /// decrease, and no offset may be beyond the block length. (An offset
+    /// equal to the block length is the first frame of the next call and is
+    /// applied after this call's last frame.) A call that
     /// fails is *rejected* (TDD §6.2): none of its events is applied, every
     /// note, pedal and bend is dropped, the decimator is cleared, the output
     /// is exact silence and [`Meter::rejected_calls`] counts it. The next
     /// valid call plays normally.
     ///
     /// **Zero frames.** A call with no frames is a parameter flush: its
-    /// automation is applied in order, performance events in it are ignored,
-    /// and no time passes.
+    /// automation is applied in order, performance events in it are ignored
+    /// and counted in [`Meter::flush_ignored`], and no time passes.
     pub fn process(&mut self, events: &EventBuffer, left: &mut [f32], right: &mut [f32]) -> ProcessStatus {
         let frames = left.len().min(right.len());
         let (left, right) = (&mut left[..frames], &mut right[..frames]);
@@ -593,14 +605,18 @@ impl Engine {
                 return ProcessStatus { silent: true, rejected: true, idle: self.is_idle() };
             }
             for e in list {
-                if let EventKind::Param { id, plain } = e.kind {
-                    self.set_param(id, plain);
+                match e.kind {
+                    EventKind::Param { id, plain } => self.set_param(id, plain),
+                    // Not applied (no note changes in a flush), but not hidden either.
+                    _ => self.flush_ignored = self.flush_ignored.saturating_add(1),
                 }
             }
             return ProcessStatus { silent: true, rejected: false, idle: self.is_idle() };
         }
         let ordered = list.windows(2).all(|w| w[0].offset <= w[1].offset);
-        let in_block = list.last().is_none_or(|e| (e.offset as usize) < frames);
+        // An offset equal to the block length is admitted: the event applies after the last
+        // frame, which is exactly where it would be as offset 0 of the next call.
+        let in_block = list.last().is_none_or(|e| (e.offset as usize) <= frames);
         if events.overflowed() || !ordered || !in_block {
             self.reject();
             left.fill(0.0);
@@ -614,7 +630,8 @@ impl Engine {
                 self.render(&mut left[cursor..at], &mut right[cursor..at], cursor);
                 cursor = at;
             }
-            self.bank.now = at as u32;
+            // Ended notes are stamped inside the block even for an event at its very end.
+            self.bank.now = at.min(frames - 1) as u32;
             self.handle(&e.kind);
         }
         if cursor < frames {
@@ -635,6 +652,14 @@ impl Engine {
                 self.bend_moving |= 1 << c;
             }
         }
+    }
+
+    /// Lets go of every note: all keys up and all pedals lifted, on every
+    /// channel and for both dialects. Voices fade with the Release time;
+    /// nothing is cut, and the note-on serial is kept.
+    pub fn release_all(&mut self) {
+        let n = self.release_samples();
+        self.bank.release_all(n, self.sustain);
     }
 
     /// Fails closed on a refused call.
@@ -761,6 +786,7 @@ impl Engine {
             rejected_calls: self.rejected_calls,
             malformed_events: self.malformed,
             note_ends_dropped,
+            flush_ignored: self.flush_ignored,
             ..Meter::default()
         };
         if let Some(slot) = self.bank.newest_voice() {

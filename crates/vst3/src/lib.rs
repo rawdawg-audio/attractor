@@ -186,6 +186,12 @@ pub struct ProcLink {
     /// The editor's panic button was pressed; the audio thread answers at
     /// the start of its next call.
     pub panic: AtomicBool,
+    /// Calls rendered as silence because the engine was not available to
+    /// the audio thread (the host was activating, deactivating or
+    /// terminating the processor during `process`, which VST3 forbids).
+    /// Their events were not applied. Never expected; counted so that it
+    /// cannot happen unnoticed.
+    pub skipped_blocks: AtomicU32,
 }
 
 static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
@@ -303,9 +309,9 @@ pub struct Processor {
     /// the audio thread. `getTailSamples` may be called from any thread.
     held: AtomicBool,
     rate_bits: AtomicU64,
-    /// `setProcessing(true)` was called: the next call starts from a reset
-    /// engine (voices, controllers, note ledger and serial cleared).
-    reset_pending: AtomicBool,
+    /// `setProcessing(true)` was called: the next call first lets go of
+    /// every key and pedal (a release, not a reset).
+    release_pending: AtomicBool,
 }
 
 impl Class for Processor {
@@ -326,7 +332,7 @@ impl Processor {
             token,
             held: AtomicBool::new(false),
             rate_bits: AtomicU64::new(48_000f64.to_bits()),
-            reset_pending: AtomicBool::new(false),
+            release_pending: AtomicBool::new(false),
         }
     }
 }
@@ -686,11 +692,14 @@ impl IAudioProcessorTrait for Processor {
     }
 
     unsafe fn setProcessing(&self, state: TBool) -> tresult {
-        // Processing starts: the VST3 reset point. Only a flag is set here
-        // (this may be the audio thread); the next call resets the engine
-        // before it renders. The patch is kept.
+        // Processing starts again after a pause. Keys and pedals the host
+        // held before the pause are let go at the next call (a release, not
+        // a cut: hosts toggle processing around transport changes, and a
+        // hard reset there would chop sustained notes). A fresh engine comes
+        // only with `setActive`. Only a flag is set here: this may be the
+        // audio thread.
         if state != 0 {
-            self.reset_pending.store(true, Ordering::Release);
+            self.release_pending.store(true, Ordering::Release);
         }
         kResultOk
     }
@@ -726,9 +735,14 @@ impl IAudioProcessorTrait for Processor {
                 unsafe { (*data.outputs).silenceFlags = 0b11 };
             }
         };
-        // Never wait on the audio thread. If the UI thread holds the engine
-        // (a host calling setActive during process) this call renders silence.
+        // The engine belongs to the audio thread while the processor is
+        // active; `setActive` and `terminate` are the only other users, and
+        // VST3 does not allow them during `process`. This is an atomic flag,
+        // not a mutex: one compare-exchange, never a wait. If a host breaks
+        // the rule the call renders silence, its events are not applied
+        // (the engine is being replaced anyway), and it is counted.
         let Some(mut audio) = self.audio.try_lock() else {
+            self.link.skipped_blocks.fetch_add(1, Ordering::Relaxed);
             silence(buffers);
             return kResultOk;
         };
@@ -739,8 +753,8 @@ impl IAudioProcessorTrait for Processor {
             return kResultOk;
         };
 
-        if self.reset_pending.swap(false, Ordering::AcqRel) {
-            engine.reset();
+        if self.release_pending.swap(false, Ordering::AcqRel) {
+            engine.release_all();
         }
         if self.link.panic.swap(false, Ordering::AcqRel) {
             engine.panic();
@@ -1687,4 +1701,47 @@ pub extern "system" fn ExitDll() -> bool {
 #[doc(hidden)]
 pub fn controller_values(shared: &ControllerShared) -> ParamValues {
     shared.params.snapshot()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A host that touches the engine cell during `process` (forbidden by
+    /// VST3) gets silence for that call and a count, never a wait and never
+    /// a half-applied call.
+    #[test]
+    fn a_call_that_finds_the_engine_taken_is_silent_and_counted() {
+        let p = Processor::new();
+        let (mut l, mut r) = ([0.5f32; 32], [0.5f32; 32]);
+        let mut ptrs = [l.as_mut_ptr(), r.as_mut_ptr()];
+        let mut bus =
+            AudioBusBuffers { numChannels: 2, silenceFlags: 0, __field0: AudioBusBuffers__type0 { channelBuffers32: ptrs.as_mut_ptr() } };
+        let mut data = ProcessData {
+            processMode: 0,
+            symbolicSampleSize: SymbolicSampleSizes_::kSample32 as i32,
+            numSamples: 32,
+            numInputs: 0,
+            numOutputs: 1,
+            inputs: std::ptr::null_mut(),
+            outputs: &mut bus,
+            inputParameterChanges: std::ptr::null_mut(),
+            outputParameterChanges: std::ptr::null_mut(),
+            inputEvents: std::ptr::null_mut(),
+            outputEvents: std::ptr::null_mut(),
+            processContext: std::ptr::null_mut(),
+        };
+        {
+            let _held = p.audio.lock();
+            // SAFETY: `data` describes two valid 32-frame buffers that outlive the call.
+            assert_eq!(unsafe { p.process(&mut data) }, kResultOk);
+        }
+        assert!(l.iter().chain(r.iter()).all(|x| *x == 0.0), "every supplied sample is overwritten");
+        assert_eq!(bus.silenceFlags, 0b11);
+        assert_eq!(p.link.skipped_blocks.load(Ordering::Relaxed), 1);
+        // With the cell free again an inactive processor is silent too, and that is not a skipped call.
+        // SAFETY: as above.
+        assert_eq!(unsafe { p.process(&mut data) }, kResultOk);
+        assert_eq!(p.link.skipped_blocks.load(Ordering::Relaxed), 1);
+    }
 }

@@ -420,7 +420,7 @@ pub fn settle_untaken_restore(mailbox: &RestoreMailbox, params: &SharedParams, l
 }
 
 /// Number of 32-bit words a [`Meter`] is published as.
-const METER_WORDS: usize = 21;
+const METER_WORDS: usize = 22;
 /// The first words are peaks, which accumulate until the reader takes them.
 const METER_PEAKS: usize = 3;
 
@@ -447,6 +447,7 @@ fn meter_words(m: &Meter) -> [u32; METER_WORDS] {
         m.rejected_calls,
         m.malformed_events,
         m.note_ends_dropped,
+        m.flush_ignored,
     ]
 }
 
@@ -473,6 +474,7 @@ fn meter_from(w: &[u32; METER_WORDS]) -> Meter {
         rejected_calls: w[18],
         malformed_events: w[19],
         note_ends_dropped: w[20],
+        flush_ignored: w[21],
     }
 }
 
@@ -625,7 +627,7 @@ pub const TRAJECTORY_RING: usize = 4096;
 pub const SCOPE_RING: usize = 16_384;
 
 fn trajectory_words(p: &TrajectoryPoint) -> [u64; 2] {
-    let meta = (p.serial as u64 & 0x00FF_FFFF) | (p.model as u64 & 0x3) << 24 | (p.capped as u64) << 26;
+    let meta = (p.serial as u64 & 0x00FF_FFFF) | (p.model as u64 & 0x3) << 24 | (p.capped as u64) << 26 | (p.after_gap as u64) << 27;
     [p.x.to_bits() as u64 | (p.y.to_bits() as u64) << 32, p.z.to_bits() as u64 | meta << 32]
 }
 
@@ -638,6 +640,7 @@ fn trajectory_from(w: [u64; 2]) -> TrajectoryPoint {
         serial: (meta & 0x00FF_FFFF) as u32,
         model: ((meta >> 24) & 0x3) as u8,
         capped: (meta >> 26) & 1 == 1,
+        after_gap: (meta >> 27) & 1 == 1,
     }
 }
 
@@ -654,7 +657,14 @@ pub struct Telemetry {
     enabled: AtomicBool,
     trajectory_dropped: AtomicU32,
     scope_dropped: AtomicU32,
+    /// Records were lost since the last one that got through (audio thread only).
+    trajectory_gap: AtomicBool,
+    scope_gap: AtomicBool,
 }
+
+/// The word that marks a loss in the scope ring: not a frame (both halves
+/// are NaN bit patterns, and the output is always finite).
+const SCOPE_GAP: u64 = u64::MAX;
 
 impl Default for Telemetry {
     fn default() -> Self {
@@ -664,6 +674,8 @@ impl Default for Telemetry {
             enabled: AtomicBool::new(false),
             trajectory_dropped: AtomicU32::new(0),
             scope_dropped: AtomicU32::new(0),
+            trajectory_gap: AtomicBool::new(false),
+            scope_gap: AtomicBool::new(false),
         }
     }
 }
@@ -685,17 +697,38 @@ impl Telemetry {
         if !self.enabled.load(Ordering::Relaxed) {
             return;
         }
+        // A record that does not fit is dropped and counted, and the next
+        // one that fits is marked, so the reader knows where the picture
+        // breaks instead of having to throw away everything it drains.
         let mut dropped = 0u32;
+        let mut gap = self.trajectory_gap.load(Ordering::Relaxed);
         for p in engine.trajectory() {
-            dropped += u32::from(!self.trajectory.push(trajectory_words(p)));
+            if self.trajectory.push(trajectory_words(&TrajectoryPoint { after_gap: gap, ..*p })) {
+                gap = false;
+            } else {
+                gap = true;
+                dropped += 1;
+            }
         }
+        self.trajectory_gap.store(gap, Ordering::Relaxed);
         if dropped > 0 {
             self.trajectory_dropped.fetch_add(dropped, Ordering::Relaxed);
         }
         let mut dropped = 0u32;
+        let mut gap = self.scope_gap.load(Ordering::Relaxed);
         for f in engine.scope() {
-            dropped += u32::from(!self.scope.push([f[0].to_bits() as u64 | (f[1].to_bits() as u64) << 32]));
+            if gap && !self.scope.push([SCOPE_GAP]) {
+                dropped += 1;
+                continue;
+            }
+            if self.scope.push([f[0].to_bits() as u64 | (f[1].to_bits() as u64) << 32]) {
+                gap = false;
+            } else {
+                gap = true;
+                dropped += 1;
+            }
         }
+        self.scope_gap.store(gap, Ordering::Relaxed);
         if dropped > 0 {
             self.scope_dropped.fetch_add(dropped, Ordering::Relaxed);
         }
@@ -708,7 +741,8 @@ impl Telemetry {
         }
     }
 
-    /// Editor: takes every output frame published since the last call.
+    /// Editor: takes every output frame published since the last call. A
+    /// pair of NaN is not a frame: it marks the place where frames were lost.
     pub fn drain_scope(&self, mut sink: impl FnMut(f32, f32)) {
         while let Some([w]) = self.scope.pop() {
             sink(f32::from_bits(w as u32), f32::from_bits((w >> 32) as u32));
@@ -955,6 +989,7 @@ mod tests {
             rejected_calls: n,
             malformed_events: n,
             note_ends_dropped: n,
+            flush_ignored: n,
         }
     }
 
@@ -985,6 +1020,7 @@ mod tests {
             &mut m.rejected_calls,
             &mut m.malformed_events,
             &mut m.note_ends_dropped,
+            &mut m.flush_ignored,
         ] {
             *f = n;
             n += 7;
@@ -1104,9 +1140,62 @@ mod tests {
     }
 
     #[test]
+    fn a_loss_is_marked_on_the_first_record_that_gets_through() {
+        use crate::engine::{Engine, PrepareSpec};
+        use crate::midi::{EventBuffer, EventKind, Origin};
+        let mut e = Engine::new(PrepareSpec { sample_rate: 48_000.0, max_block: 2048 }, &ParamValues::default()).unwrap();
+        let mut events = EventBuffer::new();
+        events.push(0, EventKind::NoteOn { origin: Origin::Midi, channel: 0, key: 60, note_id: -1, velocity: 1.0 });
+        let t = Telemetry::default();
+        t.set_enabled(true);
+        let (mut l, mut r) = (vec![0.0f32; 2048], vec![0.0f32; 2048]);
+        // Nobody reads: the rings fill and records are lost.
+        while t.dropped().0 == 0 || t.dropped().1 == 0 {
+            e.process(&events, &mut l, &mut r);
+            events.clear();
+            t.publish(&e);
+        }
+        // What is in the rings is one unbroken run: no marker in it.
+        let (mut points, mut frames, mut marks) = (0, 0, 0);
+        t.drain_trajectory(|p| {
+            points += 1;
+            marks += u32::from(p.after_gap);
+        });
+        t.drain_scope(|a, _| {
+            frames += 1;
+            marks += u32::from(a.is_nan());
+        });
+        assert_eq!((points, frames, marks), (TRAJECTORY_RING, SCOPE_RING, 0));
+        // The next call's records are the first after the loss: exactly one marker each, at the front.
+        e.process(&events, &mut l, &mut r);
+        t.publish(&e);
+        let mut flags = Vec::new();
+        t.drain_trajectory(|p| flags.push(p.after_gap));
+        assert!(flags[0] && flags[1..].iter().all(|f| !f), "{flags:?}");
+        let mut scope = Vec::new();
+        t.drain_scope(|a, b| scope.push((a, b)));
+        assert!(scope[0].0.is_nan() && scope[0].1.is_nan() && scope[1..].iter().all(|f| f.0.is_finite() && f.1.is_finite()));
+        assert_eq!(scope.len(), 2048 + 1, "the marker and every frame of the call");
+        assert_eq!((scope[1].0, scope[2048].0), (l[0], l[2047]));
+        // And then nothing is marked again.
+        e.process(&events, &mut l, &mut r);
+        t.publish(&e);
+        t.drain_trajectory(|p| assert!(!p.after_gap));
+        t.drain_scope(|a, _| assert!(a.is_finite()));
+    }
+
+    #[test]
     fn trajectory_points_cross_the_ring_exactly() {
         for (i, model) in [0u8, 1, 2].iter().enumerate() {
-            let p = TrajectoryPoint { x: -12.5 + i as f32, y: 1.0e-3, z: 44.25, serial: 0x00AB_CDEF, model: *model, capped: i == 1 };
+            let p = TrajectoryPoint {
+                x: -12.5 + i as f32,
+                y: 1.0e-3,
+                z: 44.25,
+                serial: 0x00AB_CDEF,
+                model: *model,
+                capped: i == 1,
+                after_gap: i == 2,
+            };
             assert_eq!(trajectory_from(trajectory_words(&p)), p);
         }
         // Only the low 24 bits of the serial travel: enough to tell notes apart.

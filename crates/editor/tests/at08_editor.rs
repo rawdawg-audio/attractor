@@ -928,19 +928,36 @@ fn the_series_restarts_on_a_new_voice_a_new_model_and_on_lost_records() {
     assert!(telemetry.dropped().1 > 0 && blocks * BLOCK > SCOPE_RING);
     h.run_steps(1);
     let view = h.state().ui.portrait().unwrap().clone();
-    assert!(view.live && view.points.is_empty(), "what was in the ring does not continue the old series: nothing is joined across the gap");
-    assert!(h.state().ui.scope().is_empty());
-    assert_eq!(h.state().ui.telemetry_gaps(), 1);
-    assert!(has_text(&h, "waiting for the first record"));
-    assert!(has_text(&h, "1 gap(s) in the live trajectory"), "the gap is shown, not hidden");
-    // From here on the picture is whole again.
+    assert!(view.live && !view.points.is_empty(), "what was in the ring is one unbroken run that continues the series: it is drawn");
+    assert!(!h.state().ui.scope().is_empty());
+    assert_eq!(h.state().ui.telemetry_gaps(), 0, "the loss lies after everything drained so far");
+    // The next records are the first after the loss: the picture starts over exactly there, and says so.
     let mut after = Vec::new();
     for _ in 0..10 {
         after.extend(rig.block(&port).0);
         h.run_steps(1);
     }
-    assert_eq!(h.state().ui.portrait().unwrap().points, raw(&after));
+    assert_eq!(h.state().ui.portrait().unwrap().points, raw(&after), "nothing is joined across the gap");
     assert_eq!(h.state().ui.telemetry_gaps(), 1);
+    assert!(has_text(&h, "1 gap(s) in the live trajectory"), "the gap is shown, not hidden");
+    // Sustained loss (a host that renders faster than real time): every frame still shows the
+    // newest unbroken run instead of an empty picture.
+    for round in 0..3 {
+        let lost = telemetry.dropped();
+        let mut blocks = 0;
+        while telemetry.dropped().0 == lost.0 || telemetry.dropped().1 == lost.1 {
+            rig.block(&port);
+            blocks += 1;
+            assert!(blocks < 2000);
+        }
+        h.run_steps(1);
+        let view = h.state().ui.portrait().unwrap().clone();
+        assert!(
+            view.live && view.points.len() > 100 && h.state().ui.scope().len() > 100,
+            "round {round}: the picture went blank under sustained loss"
+        );
+    }
+    assert!(h.state().ui.telemetry_gaps() >= 3);
 
     // A reopened editor does not show what an earlier one left in the rings.
     for _ in 0..5 {

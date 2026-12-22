@@ -724,7 +724,7 @@ fn a_call_the_engine_rejects_is_silence_publishes_nothing_and_the_next_call_play
     let outside = || {
         let mut ev = EventBuffer::new();
         ev.push(&rate(3.0, 0));
-        ev.push(&width(1.0, 512)); // the block has frames 0 … 511
+        ev.push(&width(1.0, 513)); // the block has frames 0 … 511; 512 would be the next call's first frame
         ev
     };
     let too_many = || {

@@ -35,7 +35,11 @@ applied. The call is **rejected** if
 * the buffer overflowed (or the adapter marked it over budget because the host offered more input than it may
   traverse), or
 * an event's offset is smaller than its predecessor's, or
-* an event's offset is not inside the block (`offset ≥ frames`).
+* an event's offset is beyond the block length (`offset > frames`). An offset **equal** to the block length is
+  admitted: it is the first frame of the next call, and the event is applied after this call's last frame, which
+  is bit-identical to sending it as offset 0 of the next call (`at05_events`). Ended notes it causes are stamped at
+  the block's last frame. (Until the code review of 2026-12-22 this case was rejected too; some hosts stamp
+  end-of-block events this way.)
 
 A rejected call fails closed (ADR 0002): no event of it is applied, automation included; every voice and residual
 ends and is reported; ledger, pedals and bends are cleared; the decimator is cleared; the output is exact silence;
@@ -48,7 +52,7 @@ In an admitted call every event is applied before the frame at its offset (befor
 frame), in buffer order for equal offsets. A continuous parameter change starts its smoother's move at that frame.
 
 **Zero frames.** A call with no frames is a parameter flush: its `Param` events are applied in order, every other
-event in it is ignored (no note mutation), no time passes, and the values are in effect for the next rendered frame
+event in it is ignored (no note mutation) and counted in `Meter::flush_ignored`, no time passes, and the values are in effect for the next rendered frame
 and for state queries. An overflowed zero-frame call is rejected like any other.
 
 **Controls while idle.** The smoothers run on every tick, whether or not anything sounds: a change starts its glide
@@ -106,6 +110,8 @@ An equivalent CLAP sequence written in that order produces the same samples (to 
   (Reset Controllers) centres the bend and lifts the pedal, releasing what it held.
 * **Release** starts from the envelope's current value in any stage, with the Release time read at that moment and
   the current smoothed Sustain. A release from exactly 0 ends at once.
+* **Tail.** The tail is infinite while a note that still owns a voice is held (key or pedal) or a voice has not
+  reached its release. A tombstone cannot sound again and does not keep the tail open.
 * **Note ends** (for CLAP `NOTE_END`): exactly one per admitted note that got a voice, at the frame its sound
   ended: release finished, residual fade finished or evicted, choked, or dropped by a rejected call or a ledger
   overflow. Each carries the origin, channel, key and note ID of its note-on, so an adapter can report native notes
@@ -246,11 +252,26 @@ before the call and are never part of the host's transaction.
   events per call; beyond that the call is rejected. A negative sample offset is outside the block: the call is
   rejected.
 * *Buffers.* With `numSamples > 0` and no usable 32-bit output buffers the call fails before any event is taken.
-  An inactive or busy processor writes zeros and sets the silence flags.
-* *Reset.* `setProcessing(true)` requests `Engine::reset` at the start of the next call (VST3 has no other reset).
+  An inactive processor writes zeros and sets the silence flags. The engine sits in a cell guarded by one atomic
+  flag (not a mutex; never a wait) that only `setActive` and `terminate` take besides `process`; VST3 forbids those
+  during `process`. If a host does it anyway, that call is silent, its events are not applied, and
+  `ProcLink::skipped_blocks` counts it.
+* *Processing restart.* `setProcessing(true)` requests `Engine::release_all` at the start of the next call: every
+  key and pedal is let go and the voices fade with their release. It is not a reset: hosts toggle processing
+  around transport changes, and a reset there cut sustained notes (code review, 2026-12-22). A fresh engine comes
+  with `setActive`.
 * *Editor edits.* They go to the host with `beginEdit` / `performEdit` / `endEdit` and come back as parameter
   queues like any automation, so there is no separate edit queue on the processor side.
 * *MIDI controllers.* `IMidiMapping::getMidiControllerAssignment` maps CC64, CC120, CC121, CC123 and pitch bend
   (controller number 129) of each of the 16 channels to the hidden parameters `1000 + 5·channel + k`.
 * *Latency, tail, silence.* `getLatencySamples` is 16; `getTailSamples` is `Engine::tail()` (`kInfiniteTail` while
   a note is held); silence flags are set only for a call whose samples were all exactly zero.
+
+## Telemetry and loss (2026-12-22)
+
+The trajectory and scope rings are lossy by design. When a record does not fit it is dropped and counted, and the
+**first record that fits afterwards is marked** (`TrajectoryPoint::after_gap`; a NaN pair in the scope ring, which
+no real frame can be). The editor keeps what precedes a marker as a continuation of its picture and starts over at
+the marker, so nothing is joined across a gap and the newest unbroken run is always visible. Before this, the
+editor discarded everything it drained whenever the drop counter had moved, which left the portrait and the scope
+empty for as long as a host rendered faster than real time (found in the rawDAWg journey).

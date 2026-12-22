@@ -153,8 +153,8 @@ Audio path (`Engine::process` and everything it calls, and the adapters' process
   smoothed control and bend has reached its target; only then may the CLAP adapter sleep. Do not
   snap controls while idle and do not let a host's sleep freeze a glide half way.
 - **Admission is all-or-nothing.** `Engine::process` rejects a whole call whose event buffer
-  overflowed (more than 4096 events), whose offsets decrease, or that has an offset outside the
-  block. A rejected call fails closed: none of its events is applied (automation included),
+  overflowed (more than 4096 events), whose offsets decrease, or that has an offset beyond the
+  block length (an offset equal to it is the next call's first frame and is admitted). A rejected call fails closed: none of its events is applied (automation included),
   every note, residual, pedal and bend is dropped, the decimator is cleared, the output is exact
   silence, `rejected_calls` counts it, and the next valid call plays. Single malformed events
   (bad channel or key, non-finite velocity or bend) are dropped and counted; they do not reject

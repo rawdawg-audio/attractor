@@ -361,8 +361,12 @@ impl VoiceBank {
 
     /// `true` while a key is down or a pedal holds a note: the sound does
     /// not end by itself.
+    ///
+    /// A tombstone (a key still down whose voice was stolen or faulted) holds
+    /// nothing: it cannot sound again, so it does not count.
     pub fn any_held(&self) -> bool {
-        self.held > 0 || self.voices.iter().any(|v| !v.is_idle() && v.env.stage() != Stage::Release)
+        self.ledger[..self.held].iter().any(|h| h.voice != NO_VOICE)
+            || self.voices.iter().any(|v| !v.is_idle() && v.env.stage() != Stage::Release)
     }
 
     /// Logical notes in the ledger, tombstones included.
@@ -666,6 +670,20 @@ impl VoiceBank {
                 i += 1;
             }
         }
+    }
+
+    /// Every key up and every pedal lifted, on all channels and for both
+    /// dialects: each sounding voice enters its release, tombstones are
+    /// forgotten.
+    pub fn release_all(&mut self, release_samples: u32, sustain: f64) {
+        self.sustain = [false; CHANNELS];
+        for i in 0..self.held {
+            let voice = self.ledger[i].voice;
+            if voice != NO_VOICE {
+                self.release_voice(voice as usize, release_samples, sustain);
+            }
+        }
+        self.held = 0;
     }
 
     /// CC120: silence the channel at once (voices and residuals).
