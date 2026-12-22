@@ -184,3 +184,21 @@ therefore not something the implementation may pick on its own:
 4. leave the formula as it is and rely on Rate, Projection and Width in the presets.
 
 Until the owner decides, option 4 is what the code does, and the factory presets are tuned within it.
+
+**What the options would do, measured.** Computed outside the engine (NumPy, the Rössler system at c = 5.7 by RK4,
+the Tuned formula at Influence 1 along X on A3 at 96 kHz, four seconds, 0.25 Hz bins): the share of the signal's
+power that stays on the carrier line (within 1.5 %), for other values of the three constants.
+
+| Phase index | Share on the carrier | Reading |
+|---:|---:|---|
+| 1.5 (the contract) | 0.77 – 0.80 | most of the signal is the carrier |
+| 3.0 | 0.36 – 0.38 | about a third stays; the sidebands dominate |
+| 6.0 | 0.02 | the carrier line is nearly gone; pitch rests on the sideband pattern |
+
+The share depends on the index and hardly at all on the other two constants: the Tuned flow scale (1/16, 1/4 or 1,
+at Rate 1 or 4) only moves **where** the sidebands sit (slow wander against audible, rougher sidebands), and doubling
+the second-harmonic weight from 0.25 to 0.5 lowers the share by about 0.02. (This table uses finer bins than the
+engine survey above, which counted slow sidebands within ±15 Hz as carrier; hence 0.79 here against 0.88–0.99
+there for the same formula.) So if the owner wants a deeper Tuned mode, the phase index is the constant to raise,
+and an index of about 3 is where the modulation stops being a detail; whether a pitch is still heard there is a
+listening question.

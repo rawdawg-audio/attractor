@@ -1,0 +1,10 @@
+soak: 30 minutes, Attractor 0.1.0, 12th Gen Intel(R) Core(TM) i7-12650H on linux 5.15.167.4-microsoft-standard-WSL2
+  15 rounds, 73147 blocks, 0.7 hours of audio, peak 0.9900, resident set 3500 KiB
+  30 rounds, 136284 blocks, 1.2 hours of audio, peak 0.9900, resident set 3500 KiB
+  45 rounds, 198590 blocks, 1.8 hours of audio, peak 0.9900, resident set 3500 KiB
+  60 rounds, 260681 blocks, 2.4 hours of audio, peak 0.9900, resident set 3500 KiB
+  75 rounds, 322195 blocks, 2.9 hours of audio, peak 0.9900, resident set 3500 KiB
+  90 rounds, 383115 blocks, 3.5 hours of audio, peak 0.9900, resident set 3500 KiB
+soak finished: 90 engine instances, 383115 blocks, 606019938 frames, largest output peak 0.9900 (ceiling 0.99), largest pre-ceiling peak 2.711, 319783 frames above the ceiling's knee, 3529459 steals, 69042 blocks with a rate-limited voice, up to 8 voices
+resident set growth after warm-up: 0 KiB
+no invariant violation: every sample finite and at or below the ceiling, solver faults 0, rejected calls 0, no overflow counters
