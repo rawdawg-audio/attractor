@@ -47,7 +47,7 @@ def main(argv):
         print("usage: check_ci.py --sha <40-hex commit>  (run list as JSON on stdin)", file=sys.stderr)
         return 2
     try:
-        runs = json.load(sys.stdin)
+        runs = json.load(sys.stdin.buffer)  # bytes: JSON is UTF-8 whatever the locale says
     except (json.JSONDecodeError, UnicodeDecodeError) as e:
         print(f"::error::cannot read the CI run list: {e}")
         return 1

@@ -743,7 +743,7 @@ MUTATIONS = [
      VST3 + ["telemetry_meter_and_panic"]),
     # ---- AT-13: the release guards and this check itself -----------------------------------------
     ("mutation-repair-overwrites", "repairing an interrupted mutation run overwrites newer work (AGENTS: preserve user work)",
-     "scripts/mutation_check.py", "        if current == mutated:\n            path.write_text(original)", "        if current is not None:\n            path.write_text(original)",
+     "scripts/mutation_check.py", "        if current == mutated:\n            path.write_text(original, encoding=\"utf-8\")", "        if current is not None:\n            path.write_text(original, encoding=\"utf-8\")",
      [PY, "MutationRepair"]),
     ("release-stale-ci", "a green CI run for another commit lets a release through (AT-13)",
      "scripts/release/check_ci.py", 'for_commit = [r for r in runs if isinstance(r, dict) and r.get("headSha") == sha]', "for_commit = [r for r in runs if isinstance(r, dict)]",
@@ -777,14 +777,14 @@ def run_test(args):
     """Returns (exit code, a test really ran and failed, the mutant built, names of failed tests)."""
     if args[0] == PY:
         cmd = [sys.executable, "scripts/test_release_scripts.py"] + args[1:]
-        p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        p = subprocess.run(cmd, cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace")
         out = p.stdout + p.stderr
         failed = re.findall(r"^(?:FAIL|ERROR): (\w+)", out, re.M)
         ran = bool(re.search(r"^Ran \d+ tests?", out, re.M))
         built = "SyntaxError" not in out and "ImportError" not in out and ran
         return p.returncode, ran and bool(failed), built, failed
     cmd = ["cargo", "test", "--locked"] + args
-    p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    p = subprocess.run(cmd, cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace")
     out = p.stdout + p.stderr
     built = "error[E" not in out and "could not compile" not in out and "error: " not in out.split("Running")[0]
     failed = re.findall(r"^test (\S+) \.\.\. FAILED", out, re.M)
@@ -799,7 +799,7 @@ def save_backup(rel, original, mutated):
     saved = BACKUP / (str(rel) + ".json")
     saved.parent.mkdir(parents=True, exist_ok=True)
     partial = saved.with_name(saved.name + ".partial")
-    partial.write_text(json.dumps({"file": str(rel), "original": original, "mutated": mutated}))
+    partial.write_text(json.dumps({"file": str(rel), "original": original, "mutated": mutated}), encoding="utf-8")
     os.replace(partial, saved)
     return saved
 
@@ -817,16 +817,16 @@ def repair_interrupted_run():
         partial.unlink()  # a backup that was never completed: its mutation was never applied
     for saved in sorted(BACKUP.rglob("*.json")):
         try:
-            record = json.loads(saved.read_text())
+            record = json.loads(saved.read_text(encoding="utf-8"))
             rel, original, mutated = record["file"], record["original"], record["mutated"]
         except (ValueError, KeyError, TypeError):
             print(f"{saved}: unreadable backup of an interrupted run; nothing was restored from it", flush=True)
             ok = False
             continue
         path = ROOT / rel
-        current = path.read_text() if path.exists() else None
+        current = path.read_text(encoding="utf-8") if path.exists() else None
         if current == mutated:
-            path.write_text(original)
+            path.write_text(original, encoding="utf-8")
             print(f"restored {rel} from an interrupted run", flush=True)
         elif current != original:
             print(f"{rel} was changed after an interrupted run left it mutated; it was NOT restored."
@@ -842,12 +842,12 @@ def baseline(args, cache):
     key = tuple(args)
     if key not in cache:
         if args[0] == PY:
-            p = subprocess.run([sys.executable, "scripts/test_release_scripts.py"] + args[1:], cwd=ROOT, capture_output=True, text=True)
+            p = subprocess.run([sys.executable, "scripts/test_release_scripts.py"] + args[1:], cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace")
             out = p.stdout + p.stderr
             ran = re.search(r"^Ran (\d+) tests?", out, re.M)
             passed = p.returncode == 0 and ran is not None and int(ran.group(1)) > 0
         else:
-            p = subprocess.run(["cargo", "test", "--locked"] + args, cwd=ROOT, capture_output=True, text=True)
+            p = subprocess.run(["cargo", "test", "--locked"] + args, cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace")
             out = p.stdout + p.stderr
             counts = [int(n) for n in re.findall(r"test result: ok\. (\d+) passed", out)]
             passed = p.returncode == 0 and sum(counts) > 0
@@ -864,7 +864,7 @@ def check_patterns():
         ok = False
     for name, _what, rel, old, new, _args in MUTATIONS:
         path = ROOT / rel
-        count = path.read_text().count(old) if path.exists() else -1
+        count = path.read_text(encoding="utf-8").count(old) if path.exists() else -1
         if count != 1:
             print(f"{name}: pattern found {count} times in {rel}" if count >= 0 else f"{name}: {rel} does not exist")
             ok = False
@@ -877,8 +877,8 @@ def check_patterns():
 
 def head_commit():
     """The commit of the tree, and whether tracked files differ from it."""
-    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace").stdout.strip()
+    dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace").stdout.strip()
     return head or "unknown", bool(dirty)
 
 
@@ -910,7 +910,7 @@ def merge(files, out_path):
     by_name = {}
     restored, commits, seconds = [], set(), 0.0
     for f in files:
-        data = json.loads(Path(f).read_text())
+        data = json.loads(Path(f).read_text(encoding="utf-8"))
         commits.add((data["commit"], data["dirty"]))
         restored.append(data["restored"])
         seconds = max(seconds, data.get("seconds", 0.0))
@@ -933,7 +933,7 @@ def merge(files, out_path):
     text, killed = report(rows, f"of every clone {summary}", commit, dirty, how)
     if out_path:
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(text)
+        out_path.write_text(text, encoding="utf-8")
     print(f"{killed}/{len(rows)} killed; {len(missing)} not run; slowest shard {seconds:.0f} s")
     ok = killed == len(rows) and all_restored
     sys.exit(0 if ok else 1)
@@ -989,7 +989,7 @@ def main():
 
     def modified():
         """Tracked files that differ from HEAD."""
-        out = subprocess.run(["git", "diff", "--name-only"], cwd=ROOT, capture_output=True, text=True).stdout
+        out = subprocess.run(["git", "diff", "--name-only"], cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace").stdout
         return set(out.split())
 
     modified_before = modified()
@@ -999,7 +999,7 @@ def main():
         if shard and index % shard[1] != shard[0]:
             continue
         path = ROOT / rel
-        original = path.read_text()
+        original = path.read_text(encoding="utf-8")
         count = original.count(old)
         shown = shown_command(args)
         if count != 1:
@@ -1018,12 +1018,12 @@ def main():
         mutated = original.replace(old, new)
         saved = save_backup(rel, original, mutated)
         try:
-            path.write_text(mutated)
+            path.write_text(mutated, encoding="utf-8")
             code, ran, built, failed = run_test(args)
         finally:
-            path.write_text(original)
+            path.write_text(original, encoding="utf-8")
             saved.unlink()
-        if path.read_text() != original:
+        if path.read_text(encoding="utf-8") != original:
             print(f"{name}: {rel} was not restored", flush=True)
             sys.exit(2)
         if not built:
@@ -1059,11 +1059,11 @@ def main():
     commit, dirty = head_commit()
     if rows_path:
         rows_path.parent.mkdir(parents=True, exist_ok=True)
-        rows_path.write_text(json.dumps({"commit": commit, "dirty": dirty, "restored": restored, "seconds": time.time() - started, "rows": rows}, indent=1))
+        rows_path.write_text(json.dumps({"commit": commit, "dirty": dirty, "restored": restored, "seconds": time.time() - started, "rows": rows}, indent=1), encoding="utf-8")
     text, killed = report(rows, restored, commit, dirty, "`python3 scripts/mutation_check.py --out docs/verification/mutation.md`")
     if out_path:
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(text)
+        out_path.write_text(text, encoding="utf-8")
     print(f"{killed}/{len(rows)} killed; {restored}")
     sys.exit(0 if ok else 1)
 

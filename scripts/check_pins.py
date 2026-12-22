@@ -51,7 +51,7 @@ def check(metadata):
 
 def main():
     try:
-        metadata = json.load(sys.stdin)
+        metadata = json.load(sys.stdin.buffer)  # bytes: JSON is UTF-8 whatever the locale says
         problems = check(metadata)
     except (ValueError, KeyError, TypeError) as error:
         print(f"check_pins: not `cargo metadata --format-version 1` output: {error!r}", file=sys.stderr)

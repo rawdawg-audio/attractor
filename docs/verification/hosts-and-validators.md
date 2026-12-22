@@ -28,8 +28,9 @@ library has its own allocator).
 | Linux, whole workspace, `AT_REQUIRE_DISPLAY=1` | **232 passed, 0 failed** in 18 test targets (logged run; tests added later pass too) | [logs/gates-linux.txt](logs/gates-linux.txt) |
 | Windows (gnu build), whole workspace, after the two fixes above | **235 passed, 0 failed** in 19 executables (`scripts/windows_gnu_tests.sh`, exit 0; not logged to a file) | |
 | Windows (gnu build), whole workspace, earlier logged run | **232 passed, 0 failed** in 19 executables, inventory complete, both Win32 embedding tests included | [logs/cargo-test-windows-gnu.txt](logs/cargo-test-windows-gnu.txt) |
-| Windows (MSVC), CI run 51043961495 at `fbd9c3a` | **FAILED**: every target passed except `at09_clap_gui` and `at10_vst3_gui`, which the watchdog ended in "wait for the child window" (the paint flood above). Not yet re-run with the fix | the CI workflow's Windows job |
-| Ubuntu 22.04 under Xvfb, same CI run | **FAILED**: 234 of 235 passed; `at10_vst3_gui` failed on the off-thread gesture end above. Not yet re-run with the fix | the CI workflow's Ubuntu job |
+| Windows (MSVC, Mesa llvmpipe for the embedding tests), CI run 51112943846 at `dde955c` | **235 passed, 0 failed**, both embedding tests included. The job itself failed afterwards in `scripts/check_test_inventory.py` (a text encoding left to the locale; fixed), so the inventory was not confirmed there and the later steps did not run | the CI workflow's Windows job |
+| Ubuntu 22.04 under Xvfb, same CI run | **235 passed, 0 failed**, inventory complete; the two embedding tests passed again pinned to one CPU core; every later step of the job passed | the CI workflow's Ubuntu job |
+| The CI run before, 51043961495 at `fbd9c3a` | FAILED on the two defects described below (Windows: `at09_clap_gui` and `at10_vst3_gui` ended by the watchdog; Ubuntu: `at10_vst3_gui`) | |
 
 **Two defects found by the first CI runs (2026-12-22), both in how the editor meets its window toolkit, both
 fixed and reproduced on this machine** (ADR 0002, failure model):

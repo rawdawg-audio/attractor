@@ -10,6 +10,7 @@ Nothing here touches the network, a remote, or this repository's tags.
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -31,7 +32,7 @@ BASH = shutil.which("bash")
 
 def git(cwd, *args):
     env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid")
-    return subprocess.run(["git", "-c", "init.defaultBranch=main", "-c", "tag.gpgSign=false", "-c", "commit.gpgSign=false", *args], cwd=cwd, env=env, capture_output=True, text=True, check=True).stdout.strip()
+    return subprocess.run(["git", "-c", "init.defaultBranch=main", "-c", "tag.gpgSign=false", "-c", "commit.gpgSign=false", *args], cwd=cwd, env=env, capture_output=True, encoding="utf-8", errors="replace", check=True).stdout.strip()
 
 
 class Repo:
@@ -41,14 +42,14 @@ class Repo:
         self.dir = Path(tempfile.mkdtemp(prefix="at-release-test-"))
         (self.dir / "Cargo.toml").write_text(
             '[workspace]\nmembers = []\n\n[workspace.package]\nversion = "%s"\nedition = "2021"\n\n[workspace.dependencies]\nserde = { version = "=1.0.230" }\n' % version
-        )
+        , encoding="utf-8")
         git(self.dir, "init", "-q")
         git(self.dir, "add", "-A")
         git(self.dir, "commit", "-q", "-m", "one")
         self.sha = git(self.dir, "rev-parse", "HEAD")
 
     def commit(self, text="x"):
-        (self.dir / "file").write_text(text)
+        (self.dir / "file").write_text(text, encoding="utf-8")
         git(self.dir, "add", "-A")
         git(self.dir, "commit", "-q", "-m", text)
         return git(self.dir, "rev-parse", "HEAD")
@@ -65,8 +66,8 @@ class Repo:
         for k in ("EVENT_NAME", "INPUT_BUMP", "INPUT_DRY_RUN", "REF_NAME", "SHA"):
             full.pop(k, None)
         full.update(env)
-        p = subprocess.run([BASH, str(REL / "resolve_version.sh")], cwd=self.dir, env=full, capture_output=True, text=True)
-        values = dict(line.split("=", 1) for line in out.read_text().splitlines()) if out.exists() else {}
+        p = subprocess.run([BASH, str(REL / "resolve_version.sh")], cwd=self.dir, env=full, capture_output=True, encoding="utf-8", errors="replace")
+        values = dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines()) if out.exists() else {}
         return p.returncode, values, p.stderr
 
     def close(self):
@@ -111,7 +112,7 @@ class ResolveVersion(unittest.TestCase):
         shim = r.dir / "shim"
         shim.mkdir()
         real = shutil.which("git")
-        (shim / "git").write_text('#!/usr/bin/env bash\nif [ "$1" = "tag" ] && [ "$2" = "-l" ]; then exit 0; fi\nexec "%s" "$@"\n' % real)
+        (shim / "git").write_text('#!/usr/bin/env bash\nif [ "$1" = "tag" ] && [ "$2" = "-l" ]; then exit 0; fi\nexec "%s" "$@"\n' % real, encoding="utf-8")
         (shim / "git").chmod(0o755)
         code, v, err = r.resolve(EVENT_NAME="workflow_dispatch", INPUT_BUMP="patch", INPUT_DRY_RUN="false", SHA=r.sha, PATH=f"{shim}{os.pathsep}{os.environ['PATH']}")
         self.assertNotEqual(code, 0, "an existing target tag must stop the release")
@@ -128,7 +129,7 @@ class ResolveVersion(unittest.TestCase):
         self.assertNotEqual(self.repo.resolve(EVENT_NAME="schedule", SHA=self.repo.sha)[0], 0)
         self.assertNotEqual(self.repo.resolve(EVENT_NAME="pull_request", SHA=self.repo.sha)[0], 0)
         self.assertNotEqual(self.repo.resolve(SHA=self.repo.sha)[0], 0, "no event name")
-        (self.repo.dir / "Cargo.toml").write_text("[workspace]\nmembers = []\n")
+        (self.repo.dir / "Cargo.toml").write_text("[workspace]\nmembers = []\n", encoding="utf-8")
         self.assertNotEqual(self.dispatch()[0], 0, "no version to bump")
 
     def test_tag_push_uses_the_tag_and_validates_it(self):
@@ -233,7 +234,7 @@ class CheckCi(unittest.TestCase):
 
     def test_command_line(self):
         def call(stdin, *args):
-            return subprocess.run([sys.executable, str(REL / "check_ci.py"), *args], input=stdin, capture_output=True, text=True).returncode
+            return subprocess.run([sys.executable, str(REL / "check_ci.py"), *args], input=stdin, capture_output=True, encoding="utf-8", errors="replace").returncode
 
         self.assertEqual(call(json.dumps([run(SHA_A)]), "--sha", SHA_A), 0)
         self.assertEqual(call(json.dumps([run(SHA_B)]), "--sha", SHA_A), 1)
@@ -281,7 +282,7 @@ class Pins(unittest.TestCase):
 
     def test_input_that_is_not_metadata_is_an_error_not_a_pass(self):
         def call(stdin):
-            return subprocess.run([sys.executable, str(ROOT / "scripts" / "check_pins.py")], input=stdin, capture_output=True, text=True).returncode
+            return subprocess.run([sys.executable, str(ROOT / "scripts" / "check_pins.py")], input=stdin, capture_output=True, encoding="utf-8", errors="replace").returncode
 
         self.assertEqual(call(json.dumps(metadata([dep()]))), 0)
         self.assertEqual(call(json.dumps(metadata([dep(req="1")]))), 1)
@@ -291,7 +292,7 @@ class Pins(unittest.TestCase):
 
     def test_the_real_workspace_passes(self):
         # The check CI runs, on this repository (the step that used to match `resolver = "2"`).
-        resolved = subprocess.run(["cargo", "metadata", "--format-version", "1", "--locked"], cwd=ROOT, capture_output=True, text=True)
+        resolved = subprocess.run(["cargo", "metadata", "--format-version", "1", "--locked"], cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace")
         self.assertEqual(resolved.returncode, 0, resolved.stderr)
         self.assertEqual(check_pins.check(json.loads(resolved.stdout)), [])
 
@@ -361,7 +362,7 @@ class VerifyLock(unittest.TestCase):
         self.assertNotEqual(verify_lock.compare(LOCK, "version = 4\n", "0.2.0"), [], "an empty lockfile")
 
     def test_the_real_lockfile_parses_and_matches_itself(self):
-        text = (ROOT / "Cargo.lock").read_text()
+        text = (ROOT / "Cargo.lock").read_text(encoding="utf-8")
         packages = verify_lock.parse(text)
         own = sorted(p["name"] for p in packages if "source" not in p)
         self.assertEqual(own, ["attractor-clap", "attractor-core", "attractor-editor", "attractor-vst3", "xtask"])
@@ -374,13 +375,13 @@ class VerifyLock(unittest.TestCase):
     def test_malformed_lockfiles_are_errors_not_passes(self):
         with tempfile.TemporaryDirectory() as d:
             a, b = Path(d) / "a.lock", Path(d) / "b.lock"
-            a.write_text(LOCK)
-            b.write_text(LOCK + "\n[[package]]\nname = \"broken\"\n")
-            code = subprocess.run([sys.executable, str(REL / "verify_lock.py"), str(a), str(b), "0.1.0"], capture_output=True, text=True).returncode
+            a.write_text(LOCK, encoding="utf-8")
+            b.write_text(LOCK + "\n[[package]]\nname = \"broken\"\n", encoding="utf-8")
+            code = subprocess.run([sys.executable, str(REL / "verify_lock.py"), str(a), str(b), "0.1.0"], capture_output=True, encoding="utf-8", errors="replace").returncode
             self.assertEqual(code, 1)
-            code = subprocess.run([sys.executable, str(REL / "verify_lock.py"), str(a), str(Path(d) / "missing.lock"), "0.1.0"], capture_output=True, text=True).returncode
+            code = subprocess.run([sys.executable, str(REL / "verify_lock.py"), str(a), str(Path(d) / "missing.lock"), "0.1.0"], capture_output=True, encoding="utf-8", errors="replace").returncode
             self.assertEqual(code, 1)
-            self.assertEqual(subprocess.run([sys.executable, str(REL / "verify_lock.py"), str(a), str(a), "0.1.0"], capture_output=True, text=True).returncode, 0)
+            self.assertEqual(subprocess.run([sys.executable, str(REL / "verify_lock.py"), str(a), str(a), "0.1.0"], capture_output=True, encoding="utf-8", errors="replace").returncode, 0)
 
 
 class StampVersion(unittest.TestCase):
@@ -389,24 +390,24 @@ class StampVersion(unittest.TestCase):
     def workspace(self, cargo_script):
         d = Path(tempfile.mkdtemp(prefix="at-stamp-test-"))
         self.addCleanup(shutil.rmtree, d, True)
-        (d / "Cargo.toml").write_text('[workspace]\nmembers = ["a"]\n\n[workspace.package]\nversion = "0.1.0"\nedition = "2021"\n\n[workspace.dependencies]\nserde = "=1.0.230"\n')
-        (d / "Cargo.lock").write_text(LOCK)
+        (d / "Cargo.toml").write_text('[workspace]\nmembers = ["a"]\n\n[workspace.package]\nversion = "0.1.0"\nedition = "2021"\n\n[workspace.dependencies]\nserde = "=1.0.230"\n', encoding="utf-8")
+        (d / "Cargo.lock").write_text(LOCK, encoding="utf-8")
         cargo = d / "fake-cargo"
-        cargo.write_text("#!/usr/bin/env bash\n" + cargo_script)
+        cargo.write_text("#!/usr/bin/env bash\n" + cargo_script, encoding="utf-8")
         cargo.chmod(0o755)
         return d, cargo
 
     def stamp(self, d, cargo, version):
-        return subprocess.run([BASH, str(REL / "stamp_version.sh"), version], cwd=d, env=dict(os.environ, CARGO=str(cargo)), capture_output=True, text=True)
+        return subprocess.run([BASH, str(REL / "stamp_version.sh"), version], cwd=d, env=dict(os.environ, CARGO=str(cargo)), capture_output=True, encoding="utf-8", errors="replace")
 
     def test_a_clean_stamp(self):
         # What `cargo update --workspace` does: rewrite the workspace crates' versions.
-        d, cargo = self.workspace('v=$(sed -n \'/^\\[workspace.package\\]/,/^\\[/{s/^version = "\\(.*\\)"$/\\1/p}\' Cargo.toml | head -1)\npython3 - "$v" <<\'PY\'\nimport re,sys\ns=open("Cargo.lock").read()\nfor n in ("attractor-core","xtask"):\n    s=s.replace(\'name = "%s"\\nversion = "0.1.0"\' % n, \'name = "%s"\\nversion = "%s"\' % (n, sys.argv[1]))\nopen("Cargo.lock","w").write(s)\nPY\n')
+        d, cargo = self.workspace('v=$(sed -n \'/^\\[workspace.package\\]/,/^\\[/{s/^version = "\\(.*\\)"$/\\1/p}\' Cargo.toml | head -1)\npython3 - "$v" <<\'PY\'\nimport re,sys\ns=open("Cargo.lock", encoding="utf-8").read()\nfor n in ("attractor-core","xtask"):\n    s=s.replace(\'name = "%s"\\nversion = "0.1.0"\' % n, \'name = "%s"\\nversion = "%s"\' % (n, sys.argv[1]))\nopen("Cargo.lock", "w", encoding="utf-8").write(s)\nPY\n')
         p = self.stamp(d, cargo, "0.4.2")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertIn('version = "0.4.2"', (d / "Cargo.toml").read_text())
-        self.assertIn('serde = "=1.0.230"', (d / "Cargo.toml").read_text(), "only the workspace version line is touched")
-        self.assertIn('name = "xtask"\nversion = "0.4.2"', (d / "Cargo.lock").read_text())
+        self.assertIn('version = "0.4.2"', (d / "Cargo.toml").read_text(encoding="utf-8"))
+        self.assertIn('serde = "=1.0.230"', (d / "Cargo.toml").read_text(encoding="utf-8"), "only the workspace version line is touched")
+        self.assertIn('name = "xtask"\nversion = "0.4.2"', (d / "Cargo.lock").read_text(encoding="utf-8"))
 
     def test_a_lockfile_that_drifts_stops_the_build(self):
         d, cargo = self.workspace('sed -i \'s/version = "1.0.230"/version = "1.0.231"/\' Cargo.lock\n')
@@ -421,18 +422,18 @@ class StampVersion(unittest.TestCase):
 
     def test_a_stamp_that_does_not_land_stops_the_build(self):
         d, cargo = self.workspace("exit 0\n")
-        (d / "Cargo.toml").write_text('[workspace]\nmembers = ["a"]\n\n[package]\nversion = "0.1.0"\n')
+        (d / "Cargo.toml").write_text('[workspace]\nmembers = ["a"]\n\n[package]\nversion = "0.1.0"\n', encoding="utf-8")
         p = self.stamp(d, cargo, "0.4.2")
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("version stamp failed", p.stdout + p.stderr)
 
     def test_bad_versions_are_refused_before_anything_is_touched(self):
         d, cargo = self.workspace("exit 0\n")
-        before = (d / "Cargo.toml").read_text()
+        before = (d / "Cargo.toml").read_text(encoding="utf-8")
         for bad in ("", "1.2", "v1.2.3", "1.2.3; rm -rf x", "01.2.3", "1.2.3-"):
-            p = self.stamp(d, cargo, bad) if bad else subprocess.run([BASH, str(REL / "stamp_version.sh")], cwd=d, capture_output=True, text=True)
+            p = self.stamp(d, cargo, bad) if bad else subprocess.run([BASH, str(REL / "stamp_version.sh")], cwd=d, capture_output=True, encoding="utf-8", errors="replace")
             self.assertNotEqual(p.returncode, 0, repr(bad))
-            self.assertEqual((d / "Cargo.toml").read_text(), before)
+            self.assertEqual((d / "Cargo.toml").read_text(encoding="utf-8"), before)
 
 
 class Inventory(unittest.TestCase):
@@ -529,36 +530,36 @@ class MutationRepair(unittest.TestCase):
         self.tmp.cleanup()
 
     def kill_during(self, original, mutated):
-        self.file.write_text(mutated)
+        self.file.write_text(mutated, encoding="utf-8")
         return self.m.save_backup(Path("src/engine.rs"), original, mutated)
 
     def test_a_file_left_mutated_is_restored(self):
         backup = self.kill_during("good", "broken")
         self.assertTrue(self.m.repair_interrupted_run())
-        self.assertEqual(self.file.read_text(), "good")
+        self.assertEqual(self.file.read_text(encoding="utf-8"), "good")
         self.assertFalse(backup.exists())
 
     def test_a_file_changed_since_is_left_alone_and_the_run_stops(self):
         backup = self.kill_during("good", "broken")
-        self.file.write_text("the user's newer work")
+        self.file.write_text("the user's newer work", encoding="utf-8")
         self.assertFalse(self.m.repair_interrupted_run())
-        self.assertEqual(self.file.read_text(), "the user's newer work")
+        self.assertEqual(self.file.read_text(encoding="utf-8"), "the user's newer work")
         self.assertTrue(backup.exists(), "the backup stays for the user to compare")
 
     def test_a_file_already_repaired_only_loses_its_backup(self):
         backup = self.kill_during("good", "broken")
-        self.file.write_text("good")
+        self.file.write_text("good", encoding="utf-8")
         self.assertTrue(self.m.repair_interrupted_run())
-        self.assertEqual(self.file.read_text(), "good")
+        self.assertEqual(self.file.read_text(encoding="utf-8"), "good")
         self.assertFalse(backup.exists())
 
     def test_an_incomplete_or_unreadable_backup_restores_nothing(self):
-        self.file.write_text("current")
+        self.file.write_text("current", encoding="utf-8")
         self.m.BACKUP.joinpath("src").mkdir(parents=True)
-        self.m.BACKUP.joinpath("src", "engine.rs.json.partial").write_text('{"file": "src/engine.rs", "orig')
-        self.m.BACKUP.joinpath("src", "other.rs.json").write_text("")
+        self.m.BACKUP.joinpath("src", "engine.rs.json.partial").write_text('{"file": "src/engine.rs", "orig', encoding="utf-8")
+        self.m.BACKUP.joinpath("src", "other.rs.json").write_text("", encoding="utf-8")
         self.assertFalse(self.m.repair_interrupted_run(), "an unreadable backup stops the run")
-        self.assertEqual(self.file.read_text(), "current")
+        self.assertEqual(self.file.read_text(encoding="utf-8"), "current")
         self.assertFalse(self.m.BACKUP.joinpath("src", "engine.rs.json.partial").exists())
 
 
@@ -566,8 +567,8 @@ class Workflows(unittest.TestCase):
     """Static checks of the workflow files: what must never be weakened by an edit."""
 
     def setUp(self):
-        self.ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
-        self.release = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        self.ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        self.release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
 
     def test_every_action_is_pinned_to_a_commit(self):
         import re
@@ -674,13 +675,50 @@ class Workflows(unittest.TestCase):
         self.assertIn("Mesa archive checksum mismatch", self.ci)
 
 
+class LocaleIndependence(unittest.TestCase):
+    """The scripts read UTF-8 sources and logs. A Windows runner's Python defaults to the ANSI code
+    page: the first CI run that reached the inventory check died there with a UnicodeDecodeError."""
+
+    SCRIPTS = sorted(p for d in ("scripts", "scripts/release") for p in (ROOT / d).glob("*.py"))
+
+    def test_every_text_read_write_and_subprocess_names_its_encoding(self):
+        self.assertGreaterEqual(len(self.SCRIPTS), 8)
+        for path in self.SCRIPTS:
+            source = path.read_text(encoding="utf-8")
+            # Written in two halves so that this file does not contain what it forbids.
+            for needle in (".read_text" + "()", "text=" + "True", "universal_" + "newlines", "json.load(sys." + "stdin)"):
+                self.assertFalse(needle in source, f"{path.name} leaves an encoding to the locale: `{needle}`")
+            for call in re.findall(r"\bopen\([^()]*(?:\([^()]*\)[^()]*)*\)", source):
+                binary = re.search(r"""["'][rwa]b["']""", call)
+                self.assertTrue(binary or "encoding=" in call, f"{path.name}: `{call}` opens text without an encoding")
+            for call in re.findall(r"\.write_text\((?:[^()]|\([^()]*\))*\)", source):
+                self.assertIn("encoding=", call, f"{path.name}: `{call[:60]}` writes text without an encoding")
+
+    def test_the_inventory_check_reads_the_sources_under_an_ascii_locale(self):
+        # The strictest stand-in for a foreign code page that a Linux machine offers: with the C
+        # locale and Python's UTF-8 mode and locale coercion switched off, the default is ASCII.
+        self.assertTrue(any(ord(c) > 127 for f in (ROOT / "crates").rglob("src/*.rs") for c in f.read_text(encoding="utf-8")), "no non-ASCII source left to trip over")
+        env = dict(os.environ, LC_ALL="C", LANG="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0")
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "test.log"
+            log.write_text("     Running unittests src/lib.rs (target/debug/deps/at_core-0123456789abcdef)\n", encoding="utf-8")
+            p = subprocess.run([sys.executable, str(ROOT / "scripts" / "check_test_inventory.py"), str(log)], env=env, capture_output=True, encoding="utf-8", errors="replace")
+        self.assertNotIn("Traceback", p.stderr, p.stderr)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)  # a log with almost nothing in it: targets are missing, and it says so
+        self.assertIn("at01_dynamics", p.stdout + p.stderr)
+
+    def test_the_workflows_put_python_in_utf8_mode(self):
+        for name in ("ci.yml", "release.yml"):
+            self.assertIn('PYTHONUTF8: "1"', (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"), name)
+
+
 class PackageExpectations(unittest.TestCase):
     """Needs a built package (`--package`): wrong expectations about a real package must fail."""
 
     @classmethod
     def setUpClass(cls):
         version = None
-        for line in (ROOT / "Cargo.toml").read_text().splitlines():
+        for line in (ROOT / "Cargo.toml").read_text(encoding="utf-8").splitlines():
             if line.startswith("version = "):
                 version = line.split('"')[1]
                 break
@@ -692,7 +730,7 @@ class PackageExpectations(unittest.TestCase):
             raise AssertionError(f"{cls.package} does not exist (run `cargo xtask package` first)")
 
     def smoke(self, package, version):
-        return subprocess.run(["cargo", "xtask", "abi-smoke", "--package", str(package), "--expect-version", version], cwd=ROOT, capture_output=True, text=True)
+        return subprocess.run(["cargo", "xtask", "abi-smoke", "--package", str(package), "--expect-version", version], cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace")
 
     def test_the_real_package_passes_and_wrong_expectations_fail(self):
         good = self.smoke(self.package, self.version)
@@ -701,14 +739,14 @@ class PackageExpectations(unittest.TestCase):
         wrong = self.smoke(self.package, "9.9.9")
         self.assertEqual(wrong.returncode, 3, "a package of another version must fail as a package (exit code 3): " + wrong.stdout + wrong.stderr)
         # No package, no files: a usage error, with its own code.
-        nothing = subprocess.run(["cargo", "xtask", "abi-smoke"], cwd=ROOT, capture_output=True, text=True)
+        nothing = subprocess.run(["cargo", "xtask", "abi-smoke"], cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace")
         self.assertEqual(nothing.returncode, 2, nothing.stdout + nothing.stderr)
 
     def test_the_version_the_binaries_report_is_checked_not_only_the_folder_name(self):
         # Without `--package` there is no folder name to compare: only what each plugin says about itself.
         def files(version):
             command = ["cargo", "xtask", "abi-smoke", "--clap", str(self.package / "Attractor.clap"), "--vst3", str(self.package / "Attractor.vst3"), "--expect-version", version]
-            return subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+            return subprocess.run(command, cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace")
 
         good = files(self.version)
         self.assertEqual(good.returncode, 0, good.stdout + good.stderr)
@@ -718,7 +756,7 @@ class PackageExpectations(unittest.TestCase):
         self.assertIn("expected 9.9.9", wrong.stdout + wrong.stderr)
         # Each format on its own, so neither check hides behind the other.
         for flag, name, code in (("--clap", "Attractor.clap", 4), ("--vst3", "Attractor.vst3", 5)):
-            one = subprocess.run(["cargo", "xtask", "abi-smoke", flag, str(self.package / name), "--expect-version", "9.9.9"], cwd=ROOT, capture_output=True, text=True)
+            one = subprocess.run(["cargo", "xtask", "abi-smoke", flag, str(self.package / name), "--expect-version", "9.9.9"], cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace")
             self.assertEqual(one.returncode, code, f"{name} of another version: exit code {one.returncode}, expected {code}")
             self.assertIn("reports version", one.stdout + one.stderr, name)
 

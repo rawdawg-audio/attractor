@@ -189,12 +189,12 @@ def main():
 
     def run(command, **kw):
         print("$", show(" ".join(command)))
-        return subprocess.run(command, capture_output=True, text=True, check=False, **kw)
+        return subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", check=False, **kw)
 
     def drive(project, preset, *steps):
         denv = dict(os.environ, RAWDAWG_BIN=binary, RAWDAWG_SCRATCH=scratch)
         done = subprocess.run(
-            [sys.executable, os.path.join(HERE, "rawdawg_drive.py"), project, preset, *steps], env=denv, capture_output=True, text=True, check=False
+            [sys.executable, os.path.join(HERE, "rawdawg_drive.py"), project, preset, *steps], env=denv, capture_output=True, encoding="utf-8", errors="replace", check=False
         )
         problems = [line for line in done.stdout.splitlines() if "no window" in line or "exited early" in line or "unknown" in line]
         for line in done.stdout.splitlines():
@@ -249,7 +249,7 @@ def main():
         at 60 BPM, no controllers (otherwise the demo's own motif, which has bends and controllers)."""
         path = os.path.join(scratch, "projects", f"{name}.rawdawg")
         shutil.copytree(demo, path)
-        doc = json.load(open(os.path.join(path, "project.json")))
+        doc = json.load(open(os.path.join(path, "project.json"), encoding="utf-8"))
         doc["name"] = name
         if fmt:
             type_id, state = instruments[fmt]
@@ -269,12 +269,12 @@ def main():
                 "display_name": effect["name"], "vendor": effect["vendor"], "version": effect["version"], "state_version": 1,
                 "state": None, "bypass": False, "mix": 1.0,
             }]  # fmt: skip
-        json.dump(doc, open(os.path.join(path, "project.json"), "w"), indent=1)
+        json.dump(doc, open(os.path.join(path, "project.json"), "w", encoding="utf-8"), indent=1)
         return path
 
     def saved(path):
         """Revision and, per state blob of the instrument, the saved (model, mode, dynamics)."""
-        doc = json.load(open(os.path.join(path, "project.json")))
+        doc = json.load(open(os.path.join(path, "project.json"), encoding="utf-8"))
         state = doc["channels"][0]["instrument"]["state"] or {}
         out_ = {}
         for k, v in state.items():

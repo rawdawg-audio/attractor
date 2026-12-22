@@ -4,8 +4,9 @@ Facts only: state, exact commands with exit statuses, open gates, blockers, next
 The plugin is **not release-ready**: mandatory gates are open (see "Open gates").
 
 Branch `impl/attractor-v0.1`, pushed on the owner's instruction (2026-12-22) and open as pull request
-<https://github.com/rawdawg-audio/attractor/pull/1> against `main`. No tag, no release; CI has not passed yet: two runs failed, the causes are fixed
-and reproduced locally, the fixes have not been through CI (see "CI on the pull request"). Development machine: 12th Gen
+<https://github.com/rawdawg-audio/attractor/pull/1> against `main`. No tag, no release. CI: the Ubuntu job and the licence audit pass as of
+`dde955c`; the Windows job has not passed yet (all its tests pass; a script after them failed, fixed in the tree; see
+"CI on the pull request"). Development machine: 12th Gen
 Intel Core i7-12650H, WSL2 (Linux 5.15.167.4-microsoft-standard-WSL2) on Windows 11, Rust 1.99.0, WSLg display
 (`DISPLAY=:0`, software OpenGL), no sound card, shared with other workloads.
 
@@ -21,7 +22,7 @@ Intel Core i7-12650H, WSL2 (Linux 5.15.167.4-microsoft-standard-WSL2) on Windows
 
 | # | Slice | State |
 |---|---|---|
-| 1 | Baseline, ADRs 0001–0005, plan, CI and release files, scripts | done; CI has run twice to completion or cancellation on the pull request and failed (below); the Release workflow has never run |
+| 1 | Baseline, ADRs 0001–0005, plan, CI and release files, scripts | done; CI: Ubuntu and the audit pass, Windows not yet (below); the Release workflow has never run |
 | 2 | AT-01 dynamics and oracle | done |
 | 3 | AT-02/03 engine | done; engine equals the independent oracle to 2e-8 |
 | 4 | AT-04/05/06 voices, events, real time | done |
@@ -51,7 +52,7 @@ The gate table is `docs/verification/README.md`; measured numbers are in `docs/v
 | `cargo xtask package` (and `--target x86_64-pc-windows-gnu`) | 0 | packages below |
 | `cargo xtask abi-smoke --package dist/attractor-0.1.0-linux-x86_64 --expect-version 0.1.0` | 0 | passed; with `--expect-version 9.9.9`: exit 3 |
 | `xtask.exe abi-smoke --package dist/attractor-0.1.0-windows-x86_64 --expect-version 0.1.0` (on Windows, gnu build) | 0 | passed |
-| `python3 scripts/test_release_scripts.py --package` | 0 | 45 tests |
+| `python3 scripts/test_release_scripts.py --package` | 0 | 48 tests; also under an ASCII-only locale (`LC_ALL=C PYTHONUTF8=0 PYTHONCOERCECLOCALE=0`), with the inventory check and the pin check |
 | `python3 scripts/mutation_check.py --shard K/6` in six private clones of `f4f9178`, merged | 1 | 221 mutants, **218 killed**, 3 survive and are analysed as equivalent or unreachable (`docs/verification/mutation.md`); the first run had found six real test gaps, all closed |
 | `cargo deny check licenses sources` | 0 | `docs/verification/logs/license-audit.txt` |
 
@@ -81,7 +82,10 @@ dist/attractor-0.1.0-windows-x86_64   (Windows gnu build, not MSVC)
 | 51042066935 | `8210792` | | cancelled by the next push | cancelled by the next push |
 | 51043961495 | `fbd9c3a` | PASS | FAIL: 234 of 235 tests passed; `at10_vst3_gui`: "the host's handler was called from another thread … `end 102 OFF-THREAD`"; later steps did not run | FAIL: every target passed except `at09_clap_gui` and `at10_vst3_gui`, both ended by the watchdog in "wait for the child window"; later steps did not run |
 
-Four causes, all fixed in the tree; **none of the fixes has been through CI yet**:
+| 51112943846 | `dde955c` | PASS | **PASS, every step**: format, clippy, 235 tests under Xvfb, inventory, the embedding tests again on one core, release build, package, ABI smoke, checksums, 45 release-script tests on the real package, benchmark, artifact | FAIL after the tests: **235 passed, 0 failed** in 23 result lines, both embedding tests on Mesa llvmpipe included; then `scripts/check_test_inventory.py` died with a `UnicodeDecodeError` (cp1252); release build, package, ABI smoke and the later steps were skipped |
+
+Five causes. The first four are confirmed fixed by run 51112943846; the fifth is fixed in the tree and **has not
+been through CI**, and the Windows steps after the inventory check have still never run there:
 
 1. **Concurrency test (test defect).** It ran a fixed 3 000 audio blocks, which on a runner with few cores can
    finish before the editor thread is scheduled. Reproduced with `taskset -c 0`, fixed in `8210792`; it passed on
@@ -102,6 +106,13 @@ Four causes, all fixed in the tree; **none of the fixes has been through CI yet*
    queue until empty, so a flood kept every "bounded" wait from ending. It now dispatches at most 2 000 messages
    per call and counts them.
 
+5. **Scripts that left the text encoding to the locale (script defect).** `check_test_inventory.py` read the
+   Rust sources with Python's default encoding, which on a Windows runner is the ANSI code page. Every read,
+   write and subprocess of every script now names UTF-8, JSON on standard input is read as bytes, both workflows
+   set `PYTHONUTF8=1` for what the scripts print, and three tests (`LocaleIndependence`) keep it so: one of them
+   runs the inventory check under an ASCII-only locale and fails with CI's traceback when one encoding is
+   removed.
+
 Also: the line `[CLAP_PLUGIN_ERROR] an error occurred when formatting an argument` (14 times in `at09_clap_abi`, on
 every platform, here too) is clack logging `std::fmt::Error`, the only refusal its `value_to_text` signature allows;
 the test asks for unknown parameters and non-finite values on purpose. Not a defect. An earlier note here said it
@@ -121,7 +132,7 @@ here: results reach this file when the owner relays them.
 | AT-15 listening; the listening parts of AT-03 and AT-11 | OPEN: the owner's remarks so far (2026-12-22): "they seem fine", then "edge of order is unadible" (fixed), then "Both audible" for the redesigned Edge of Order and Labyrinth; `docs/verification/listening-review.md`. The checklist and an explicit sign-off are outstanding; nothing was heard in a host |
 | AT-06 timing on dedicated hardware | NOT RUN: only shared-machine indications exist |
 | AT-09 / AT-10 validators | NOT RUN: `clap-validator`, `pluginval`, Steinberg `validator` are not on the machine; running downloaded binaries needs the owner's approval. Commands in `docs/verification/hosts-and-validators.md` |
-| AT-13 Windows MSVC, Ubuntu under Xvfb, CI and Release workflows, signing | OPEN: CI failed in both completed runs (see "CI on the pull request"); the causes are fixed and reproduced locally, the fixes have not run in CI. The CI steps after the tests (release build, package, ABI smoke, package expectations) have never run there. Release workflow and signing NOT RUN |
+| AT-13 Windows MSVC, Ubuntu under Xvfb, CI and Release workflows, signing | OPEN. Ubuntu 22.04 under Xvfb: PASS in CI at `dde955c`, every step. Windows MSVC: all 235 tests pass in CI at `dde955c`; the job failed in a script after them (fixed in the tree), so its release build, package and ABI smoke have never run. Release workflow and signing NOT RUN |
 | AT-14 | PARTIAL: rawDAWg `15e35b3` (unmodified, isolated, built in a scratch clone) ran the journey in both formats, 16 machine-checked results PASS each (`docs/verification/rawdawg.md`). BLOCKED there: the live trajectory and scope (the null audio device runs faster than real time). NOT RUN: hearing, bend/sustain, live MIDI, automation clips, Windows, any other host |
 | AT-12 adapters under a 30-minute soak | NOT RUN: the soak drives the engine; the adapters have ABI tests, not a long run |
 
@@ -170,8 +181,9 @@ here: results reach this file when the owner relays them.
 
 1. Owner: listen to `artifacts/listening/` (`cargo xtask listen --out artifacts/listening`) and decide the items
    above; approve or refuse validators and a push.
-2. Read the next CI run on the pull request (the first with the fixes). The steps after the tests have never
-   run in CI, so expect to learn something there too. When both jobs are green: the Release workflow as a dry run
+2. Read the next CI run on the pull request. On Windows the steps after the inventory check (release build,
+   package, ABI smoke, the release-script tests on the real package) have never run, so expect to learn something
+   there too. When both jobs are green: the Release workflow as a dry run
    if the owner asks for it.
 3. Re-run the rawDAWg journey (`python3 scripts/rawdawg_journey.py`) on the fixed editor and the full mutation
    check on the final commit.

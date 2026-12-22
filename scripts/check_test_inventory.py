@@ -28,7 +28,7 @@ def expected_targets():
 
 def crate_name(member):
     """The name cargo gives the member's test executable: `[lib] name`, else the package name."""
-    text = (member / "Cargo.toml").read_text()
+    text = (member / "Cargo.toml").read_text(encoding="utf-8")
     lib = re.search(r"^\[lib\][^\[]*?^name\s*=\s*\"([^\"]+)\"", text, re.M | re.S)
     package = re.search(r"^\[package\][^\[]*?^name\s*=\s*\"([^\"]+)\"", text, re.M | re.S)
     return (lib or package).group(1).replace("-", "_")
@@ -38,7 +38,7 @@ def expected_unit_targets():
     """`unit:<crate>` for every workspace member with a `#[test]` in its sources."""
     targets = []
     for member in sorted(list((ROOT / "crates").glob("*")) + [ROOT / "xtask"]):
-        if (member / "Cargo.toml").is_file() and any("#[test]" in f.read_text() for f in (member / "src").rglob("*.rs")):
+        if (member / "Cargo.toml").is_file() and any("#[test]" in f.read_text(encoding="utf-8") for f in (member / "src").rglob("*.rs")):
             targets.append(f"unit:{crate_name(member)}")
     return targets
 

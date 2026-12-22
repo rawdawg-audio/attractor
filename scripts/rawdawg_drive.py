@@ -96,7 +96,7 @@ WINDOW_LINE = re.compile(r"^\s*(0x[0-9a-f]+) \"([^\"]*)\".*?\s(\d+)x(\d+)\+(-?\d
 
 
 def window_tree():
-    return subprocess.run(["xwininfo", "-root", "-tree"], capture_output=True, text=True, check=False).stdout
+    return subprocess.run(["xwininfo", "-root", "-tree"], capture_output=True, encoding="utf-8", errors="replace", check=False).stdout
 
 
 def find_window(pattern, timeout):
@@ -158,7 +158,7 @@ def main():
         command += ["--ui-preset", preset]
     # Extra host options for an experiment, e.g. RAWDAWG_EXTRA_ARGS="--buffer 256".
     command += os.environ.get("RAWDAWG_EXTRA_ARGS", "").split()
-    log = open(os.path.join(scratch, "rawdawg-drive.log"), "w")
+    log = open(os.path.join(scratch, "rawdawg-drive.log"), "w", encoding="utf-8")
     host = subprocess.Popen(command, cwd=scratch, env=env, stdout=log, stderr=subprocess.STDOUT)
 
     x11, xtst = load_x11()

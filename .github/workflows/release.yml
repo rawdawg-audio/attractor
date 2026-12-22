@@ -62,6 +62,10 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
+  # The scripts name UTF-8 wherever they read or write text; this covers what they print. On a
+  # Windows runner Python otherwise uses the ANSI code page (the first run that reached the
+  # inventory check failed there on a UTF-8 character in a source file).
+  PYTHONUTF8: "1"
 
 # Actions are pinned to release commits (verified with `gh api repos/<owner>/<repo>/commits/<tag>`):
 #   actions/checkout v7.0.1, actions/upload-artifact v7.0.2, actions/download-artifact v8.0.2,
