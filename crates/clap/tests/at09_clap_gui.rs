@@ -96,10 +96,13 @@ const WAIT: Duration = Duration::from_secs(8);
 
 #[test]
 fn editor_embeds_resizes_and_tears_down_in_a_native_parent() {
+    let dog = host_window::Watchdog::start("at09_clap_gui", Duration::from_secs(90));
+    dog.stage("open the host window");
     let Some(host) = HostWindow::open(1040, 660) else {
         println!("NOT RUN: no display available (set AT_REQUIRE_DISPLAY to make this a failure)");
         return;
     };
+    dog.stage("load the plugin library");
     // SAFETY: loads this repository's own freshly built CLAP library.
     let entry = unsafe { PluginEntry::load(library_path()) }.expect("clap_entry");
     let counters = Arc::new(Counters::default());
@@ -134,6 +137,7 @@ fn editor_embeds_resizes_and_tears_down_in_a_native_parent() {
 
     for round in 0..3 {
         let mut h = plugin.plugin_handle();
+        dog.stage(format!("round {round}: gui.create"));
         gui.create(&mut h, x11).expect("gui.create");
         assert!(gui.create(&mut h, x11).is_err(), "double create must fail");
         gui.set_scale(&mut h, 1.0).expect("set_scale");
@@ -147,9 +151,12 @@ fn editor_embeds_resizes_and_tears_down_in_a_native_parent() {
             Some(GuiSize { width: at_editor::MAX_SIZE.0, height: at_editor::MAX_SIZE.1 }),
             "maximum size"
         );
+        dog.stage(format!("round {round}: gui.set_parent (the child window and its OpenGL context are created here)"));
         // SAFETY: the host window outlives the plugin's use of it (destroyed after gui.destroy).
         unsafe { gui.set_parent(&mut h, parent_of(&host)) }.expect("set_parent");
+        dog.stage(format!("round {round}: gui.show"));
         gui.show(&mut h).expect("show");
+        dog.stage(format!("round {round}: wait for the child window"));
 
         // A real child window appears inside the host window, visible, at the editor size.
         let appeared = host.wait(WAIT, || pump(&mut plugin, &counters), |hst| hst.child_visible() && hst.child_size() == Some((1040, 660)));
@@ -172,6 +179,7 @@ fn editor_embeds_resizes_and_tears_down_in_a_native_parent() {
         }
 
         // Host-driven resize.
+        dog.stage(format!("round {round}: resize"));
         host.resize(1200, 800);
         let mut h = plugin.plugin_handle();
         gui.set_size(&mut h, GuiSize { width: 1200, height: 800 }).expect("set_size");
@@ -185,6 +193,7 @@ fn editor_embeds_resizes_and_tears_down_in_a_native_parent() {
         assert_eq!(gui.get_size(&mut h), Some(GuiSize { width: 1200, height: 800 }));
 
         // Hide and show again.
+        dog.stage(format!("round {round}: hide and show"));
         gui.hide(&mut h).expect("hide");
         assert!(
             host.wait(WAIT, || pump(&mut plugin, &counters), |hst| !hst.child_visible()),
@@ -197,19 +206,23 @@ fn editor_embeds_resizes_and_tears_down_in_a_native_parent() {
         // Let it draw a few frames, then destroy: the child is gone.
         host.wait(Duration::from_millis(300), || pump(&mut plugin, &counters), |_| false);
         let mut h = plugin.plugin_handle();
+        dog.stage(format!("round {round}: gui.destroy"));
         gui.destroy(&mut h);
+        dog.stage(format!("round {round}: wait for the child window to go"));
         assert!(
             host.wait(WAIT, || pump(&mut plugin, &counters), |hst| hst.child_count() == 0),
             "round {round}: child window survived gui.destroy"
         );
         host.resize(1040, 660);
         println!("AT-09 CLAP GUI round {round}: embedded, resized to 1200x800, hidden, shown, destroyed");
+        dog.stage(format!("after round {round}"));
     }
 
     // Destroy while a main-thread callback the window asked for is still pending: the host
     // delivers it after the editor is gone, and nothing is left for it to touch.
     let mut pending = false;
-    for _ in 0..5 {
+    for round in 0..5 {
+        dog.stage(format!("unserviced round {round}: create, parent, show"));
         let mut h = plugin.plugin_handle();
         gui.create(&mut h, x11).unwrap();
         // SAFETY: as above.
@@ -219,8 +232,10 @@ fn editor_embeds_resizes_and_tears_down_in_a_native_parent() {
         assert!(host.wait(WAIT, || {}, |hst| hst.child_count() > 0), "no child window");
         host.wait(Duration::from_millis(200), || {}, |_| false);
         pending |= counters.callbacks.load(Ordering::Relaxed) > 0;
+        dog.stage(format!("unserviced round {round}: gui.destroy"));
         let mut h = plugin.plugin_handle();
         gui.destroy(&mut h);
+        dog.stage(format!("unserviced round {round}: late callback and wait for the child window to go"));
         // Whether or not the window had asked, the host now delivers a main-thread callback
         // for an editor that no longer exists (a late one is always possible).
         counters.callbacks.store(0, Ordering::Relaxed);
@@ -232,13 +247,17 @@ fn editor_embeds_resizes_and_tears_down_in_a_native_parent() {
     );
 
     // Teardown with the editor still open: destroying the plugin closes it.
+    dog.stage("teardown: create, parent, show");
     let mut h = plugin.plugin_handle();
     gui.create(&mut h, x11).unwrap();
     // SAFETY: as above.
     unsafe { gui.set_parent(&mut h, parent_of(&host)) }.unwrap();
     gui.show(&mut h).unwrap();
     assert!(host.wait(WAIT, || pump(&mut plugin, &counters), |hst| hst.child_count() > 0));
+    dog.stage("teardown: destroy the plugin with the editor open");
     drop(plugin);
+    dog.stage("teardown: wait for the child window to go");
     assert!(host.wait(WAIT, || {}, |hst| hst.child_count() == 0), "child window survived plugin destruction");
     println!("AT-09 CLAP GUI: plugin destroyed with the editor open; child window removed");
+    dog.stage("unload the plugin library and close the host window");
 }

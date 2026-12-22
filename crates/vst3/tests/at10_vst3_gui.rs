@@ -380,6 +380,8 @@ fn hold_a_control(
 
 #[test]
 fn view_embeds_resizes_and_tears_down_in_a_native_parent() {
+    let dog = host_window::Watchdog::start("at10_vst3_gui", Duration::from_secs(120));
+    dog.stage("open the host window and load the plugin");
     // Anything the editor would write (user presets) goes to a scratch directory of this test.
     let scratch = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("at10-vst3-gui-data");
     std::fs::create_dir_all(&scratch).unwrap();
@@ -435,6 +437,7 @@ fn view_embeds_resizes_and_tears_down_in_a_native_parent() {
         assert!(controller.createView(std::ptr::null()).is_null());
 
         for round in 0..3 {
+            dog.stage(format!("round {round}: create the view and probe it"));
             let view = ComPtr::from_raw(controller.createView(c"editor".as_ptr())).expect("createView editor");
             assert_eq!(view.isPlatformTypeSupported(TYPES.0.as_ptr()), kResultTrue);
             assert_eq!(view.isPlatformTypeSupported(TYPES.1.as_ptr()), kResultFalse);
@@ -459,7 +462,9 @@ fn view_embeds_resizes_and_tears_down_in_a_native_parent() {
             assert_ne!(view.attached(std::ptr::null_mut(), TYPES.0.as_ptr()), kResultOk);
             assert_eq!(host.child_count(), 0);
 
+            dog.stage(format!("round {round}: attached (the child window and its OpenGL context are created here)"));
             assert_eq!(view.attached(host.id() as *mut c_void, TYPES.0.as_ptr()), kResultOk);
+            dog.stage(format!("round {round}: wait for the child window"));
             if cfg!(target_os = "linux") {
                 assert!(log.lock().unwrap().iter().any(|l| l == "registerTimer 30"), "the view did not use the host run loop");
             }
@@ -468,6 +473,7 @@ fn view_embeds_resizes_and_tears_down_in_a_native_parent() {
             let appeared = host.wait(WAIT, &pump, |h| h.child_visible() && h.child_size() == expected);
             assert!(appeared, "round {round}: no visible {INITIAL:?} child in the host window (size {:?})", host.child_size());
             assert!(handler_calls(&log).is_empty(), "opening the editor is not an edit: {:?}", handler_calls(&log));
+            dog.stage(format!("round {round}: pointer and keyboard input (Linux only)"));
 
             // Linux, first round: hold a control with real pointer input and
             // keep holding while the host removes the view. The gesture has
@@ -540,6 +546,7 @@ fn view_embeds_resizes_and_tears_down_in_a_native_parent() {
                 log.lock().unwrap().retain(|l| l.contains("Timer"));
             }
 
+            dog.stage(format!("round {round}: resize"));
             host.resize(BIGGER.0, BIGGER.1);
             let mut bigger = ViewRect { left: 0, top: 0, right: BIGGER.0 as i32, bottom: BIGGER.1 as i32 };
             assert_eq!(view.onSize(&mut bigger), kResultOk);
@@ -554,7 +561,9 @@ fn view_embeds_resizes_and_tears_down_in_a_native_parent() {
             assert_ne!(view.onSize(&mut empty), kResultOk, "an empty rectangle is not a size");
 
             host.wait(Duration::from_millis(300), &pump, |_| false);
+            dog.stage(format!("round {round}: removed"));
             assert_eq!(view.removed(), kResultOk);
+            dog.stage(format!("round {round}: after removed, wait for the child window to go"));
             if cfg!(target_os = "linux") {
                 assert!(log.lock().unwrap().iter().any(|l| l == "unregisterTimer"), "the timer was not unregistered");
             }
@@ -574,11 +583,13 @@ fn view_embeds_resizes_and_tears_down_in_a_native_parent() {
             assert_eq!(view.removed(), kResultOk, "removing twice is harmless");
             // Attached again after removal: the same view object opens a new window.
             if round == 2 {
+                dog.stage("round 2: attach again after removal, then remove");
                 assert_eq!(view.attached(host.id() as *mut c_void, TYPES.0.as_ptr()), kResultOk, "attach after remove");
                 assert!(host.wait(WAIT, &pump, |h| h.child_visible()), "the view did not come back");
                 assert_eq!(view.removed(), kResultOk);
                 assert!(host.wait(WAIT, &pump, |h| h.child_count() == 0));
             }
+            dog.stage(format!("round {round}: release the view"));
             assert_eq!(view.setFrame(std::ptr::null_mut()), kResultOk);
             drop(view);
             host.resize(INITIAL.0 as u16, INITIAL.1 as u16);
@@ -589,19 +600,23 @@ fn view_embeds_resizes_and_tears_down_in_a_native_parent() {
 
         // Releasing the view while attached closes the editor too, and a
         // timer the host had already queued may still fire afterwards.
+        dog.stage("release while attached: create and attach");
         let view = ComPtr::from_raw(controller.createView(c"editor".as_ptr())).unwrap();
         assert_eq!(view.setFrame(frame.as_ptr()), kResultOk);
         assert_eq!(view.attached(host.id() as *mut c_void, TYPES.0.as_ptr()), kResultOk);
         assert!(host.wait(WAIT, &pump, |h| h.child_count() > 0));
         let pending: Vec<ComPtr<ITimerHandler>> = frame_obj.timers.borrow().clone();
         assert_eq!(pending.len(), usize::from(cfg!(target_os = "linux")), "one run-loop timer on Linux");
+        dog.stage("release while attached: release the view");
         drop(view);
+        dog.stage("release while attached: late timers, wait for the child window to go");
         assert!(frame_obj.timers.borrow().is_empty(), "the released view unregistered its timer");
         for timer in pending.iter() {
             timer.onTimer();
         }
         assert!(host.wait(WAIT, &pump, |h| h.child_count() == 0), "child window survived the release of the view");
         println!("AT-10 VST3 GUI: view released while attached; child window removed; a late timer was harmless");
+        dog.stage("terminate the controller");
         assert_eq!(controller.terminate(), kResultOk);
         for timer in pending.iter() {
             timer.onTimer();
@@ -609,6 +624,7 @@ fn view_embeds_resizes_and_tears_down_in_a_native_parent() {
         drop(pending);
         assert!(handler_calls(&log).is_empty(), "{:?}", handler_calls(&log));
     }
+    dog.stage("release the controller and the factory, unload the library, close the host window");
     drop(controller);
     drop(factory);
     drop(lib);

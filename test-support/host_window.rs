@@ -265,3 +265,103 @@ impl HostWindow {
         }
     }
 }
+
+/// Fails the test process if a test stops making progress.
+///
+/// The embedding tests call into windowing and OpenGL code that can block
+/// inside the operating system (it did, for a whole CI job, on a GitHub
+/// Windows runner with software OpenGL). Every wait of the tests themselves
+/// is bounded; this bounds the calls in between. When no stage was entered
+/// for `limit`, the process writes the stages it went through and the one
+/// it is stuck in to the real standard error (the test harness captures the
+/// print macros, and a process that exits never shows what was captured),
+/// on Windows asks the system debugger for the stacks of every thread when
+/// one is installed, and exits with a failure instead of holding the job
+/// until its timeout.
+pub struct Watchdog {
+    stages: std::sync::Arc<std::sync::Mutex<Vec<(String, std::time::Instant)>>>,
+    done: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Watchdog {
+    pub fn start(test: &'static str, limit: Duration) -> Watchdog {
+        let stages = std::sync::Arc::new(std::sync::Mutex::new(vec![("start".to_owned(), std::time::Instant::now())]));
+        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (s, d) = (stages.clone(), done.clone());
+        std::thread::spawn(move || loop {
+            std::thread::sleep(Duration::from_millis(250));
+            if d.load(std::sync::atomic::Ordering::Relaxed) {
+                return;
+            }
+            let history = s.lock().map(|g| g.clone()).unwrap_or_else(|e| e.into_inner().clone());
+            let (current, since) = history.last().expect("never empty");
+            if since.elapsed() > limit {
+                use std::io::Write;
+                let mut err = std::io::stderr();
+                let began = history[0].1;
+                let _ = writeln!(err, "\nWATCHDOG: {test} has been in stage `{current}` for more than {limit:?}: a call did not return.");
+                for (name, at) in &history {
+                    let _ = writeln!(err, "WATCHDOG:   {:8.3} s  {name}", at.duration_since(began).as_secs_f64());
+                }
+                let _ = err.flush();
+                thread_stacks();
+                std::process::exit(101);
+            }
+        });
+        Watchdog { stages, done }
+    }
+
+    /// Names what the test is about to do and restarts the clock.
+    pub fn stage(&self, name: impl Into<String>) {
+        if let Ok(mut g) = self.stages.lock() {
+            g.push((name.into(), std::time::Instant::now()));
+        }
+    }
+}
+
+impl Drop for Watchdog {
+    fn drop(&mut self) {
+        self.done.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// Best effort, Windows only: the stacks of every thread of this process,
+/// printed by the Windows SDK's console debugger attached without
+/// interfering (`-pv`). Nothing is printed but a note when the debugger is
+/// not installed; it gets a minute and is then killed.
+fn thread_stacks() {
+    #[cfg(target_os = "windows")]
+    {
+        use std::io::Write;
+        let candidates =
+            [r"C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe", r"C:\Program Files\Windows Kits\10\Debuggers\x64\cdb.exe"];
+        let mut err = std::io::stderr();
+        let Some(cdb) = candidates.iter().find(|p| std::path::Path::new(p).is_file()) else {
+            let _ = writeln!(err, "WATCHDOG: no console debugger (cdb.exe) installed; thread stacks not available");
+            return;
+        };
+        let _ = writeln!(err, "WATCHDOG: thread stacks from {cdb}:");
+        let _ = err.flush();
+        let pid = std::process::id().to_string();
+        let spawned = std::process::Command::new(cdb)
+            .args(["-pv", "-p", &pid, "-lines", "-c", "~*kn 40;qd"])
+            .stdin(std::process::Stdio::null())
+            .spawn();
+        match spawned {
+            Ok(mut child) => {
+                let until = std::time::Instant::now() + Duration::from_secs(60);
+                while matches!(child.try_wait(), Ok(None)) {
+                    if std::time::Instant::now() > until {
+                        let _ = child.kill();
+                        let _ = writeln!(err, "WATCHDOG: the debugger did not finish in a minute and was stopped");
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            }
+            Err(e) => {
+                let _ = writeln!(err, "WATCHDOG: the debugger could not be started: {e}");
+            }
+        }
+    }
+}
