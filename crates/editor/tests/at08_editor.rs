@@ -1450,3 +1450,51 @@ fn presets_save_load_and_never_overwrite_silently() {
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 4);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// "Overwrite" is the answer to a question about one sound. Whatever replaces
+/// that sound as a whole withdraws the question; turning a knob does not.
+#[test]
+fn a_pending_overwrite_question_does_not_outlive_the_sound_it_was_about() {
+    let dir = temp_dir("overwrite-question");
+    let mut fx = Fixture::new(true);
+    fx.ui.preset_dir = Some(dir.clone());
+    let mut h = tall(fx);
+    h.get_by_label("Save / Load").click();
+    h.run();
+    h.get_by_role_and_label(Role::TextInput, "Save as").click();
+    h.run();
+    h.get_by_role_and_label(Role::TextInput, "Save as").type_text("Mine");
+    h.run();
+    h.get_by_label("Save").click();
+    h.run();
+    let file = dir.join("Mine.attractorpreset");
+    let original = std::fs::read(&file).unwrap();
+    let ask = |h: &mut Harness<'_, Fixture>| {
+        h.get_by_label("Save").click();
+        h.run();
+        h.get_by_label("Overwrite");
+    };
+    type Replace = fn(&mut Harness<'_, Fixture>);
+    let replacements: [(&str, Replace); 4] = [
+        ("the preset picker", |h| choose_preset(h, "Spiral Bass")),
+        ("the next button", |h| h.get_by_label(">").click()),
+        ("a preset file", |h| h.get_by_label("Load Mine").click()),
+        ("a state restored by the host", |h| h.state().port.host_restores(&FACTORY[3].values())),
+    ];
+    for (what, replace) in replacements {
+        ask(&mut h);
+        replace(&mut h);
+        h.run();
+        assert!(h.query_by_label("Overwrite").is_none(), "{what} replaced the sound: the question is withdrawn");
+        assert_eq!(std::fs::read(&file).unwrap(), original, "{what}: nothing was written");
+    }
+    // The next press asks again and still writes nothing.
+    ask(&mut h);
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    // An edit of the same sound leaves the question open, and the answer saves what is heard.
+    type_value(&mut h, "Rate", "3");
+    h.get_by_label("Overwrite").click();
+    h.run();
+    assert_eq!(Preset::from_bytes(&std::fs::read(&file).unwrap()).unwrap().params, values(&h));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
