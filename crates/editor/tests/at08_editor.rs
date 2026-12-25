@@ -18,7 +18,7 @@ use at_core::seed::WarmTables;
 use at_core::state::Preset;
 use at_editor::port::well_formed;
 use at_editor::trajectory::{preview_plan, MAX_POINTS, SCOPE_FRAMES};
-use at_editor::ui::{ENVELOPE, FLOW, INFLUENCE_IN_ORBIT, LEVEL, NEXT_NOTE};
+use at_editor::ui::{matching_factory, ENVELOPE, FLOW, INFLUENCE_IN_ORBIT, LEVEL, NEXT_NOTE};
 use at_editor::views::{self, Plane};
 use at_editor::{EditorUi, HostPort, LoopbackPort, PortEvent};
 use egui::accesskit::Role;
@@ -656,6 +656,48 @@ fn choosing_presets_reports_exactly_the_changed_parameters() {
     for p in FACTORY.iter() {
         assert!(p.values().is_valid(), "{}", p.name);
     }
+}
+
+/// VST3 carries values in normalized form, and the round trip changes the
+/// last bits of the logarithmic parameters. The preset is still that preset;
+/// a change a person can make is not.
+#[test]
+fn a_factory_preset_is_recognised_after_the_normalized_round_trip_and_nothing_else_is() {
+    let mut inexact = 0;
+    for (i, preset) in FACTORY.iter().enumerate() {
+        let exact = preset.values();
+        let mut double = exact;
+        let mut single = exact;
+        for d in DESCRIPTORS.iter() {
+            let n = d.to_normalized(exact.get(d.id));
+            double.set(d.id, d.sanitize_normalized(n).unwrap());
+            single.set(d.id, d.sanitize_normalized(n as f32 as f64).unwrap());
+        }
+        inexact += usize::from(double != exact);
+        for (what, v) in [("exact", exact), ("double", double), ("single", single)] {
+            assert_eq!(matching_factory(&v), Some(i), "{} ({what})", preset.name);
+        }
+        // One step of what the value text shows, or of a whole-number parameter, is another patch.
+        for d in DESCRIPTORS.iter() {
+            let v = exact.get(d.id);
+            let step = if d.is_stepped() { 1.0 } else { 10f64.powi(-(d.decimals as i32)) };
+            let moved = exact.with(d.id, if v + step <= d.max { v + step } else { v - step });
+            assert_eq!(matching_factory(&moved), None, "{} with another {}", preset.name, d.key);
+        }
+    }
+    assert!(inexact > 0, "the round trip is exact now: this test no longer shows anything");
+
+    // The picker shows the name, and "next" goes on from there.
+    let i = FACTORY.iter().position(|p| p.name == "Spiral Bass").unwrap();
+    let mut reopened = FACTORY[i].values();
+    for d in DESCRIPTORS.iter() {
+        reopened.set(d.id, d.sanitize_normalized(d.to_normalized(reopened.get(d.id))).unwrap());
+    }
+    let mut h = harness(Fixture::with_values(&reopened, true));
+    h.get_by_role_and_label(Role::ComboBox, "Preset: Spiral Bass");
+    h.get_by_label(">").click();
+    h.run();
+    assert_eq!(values(&h), FACTORY[i + 1].values());
 }
 
 #[test]
