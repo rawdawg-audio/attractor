@@ -76,7 +76,7 @@ failure was reproduced on purpose with a covering window before the fix and not 
 | `sha256sum -c SHA256SUMS` | all OK | checked by `abi-smoke` |
 | `cargo xtask abi-smoke --package … --expect-version 0.1.0` | **passed**: exact payload, checksums, both binaries through their entry points, version, instrument shape, latency 16, a performance with notes, automation, pedal and bend **bit-identical to the engine**, canonical state, a rejected state | **passed**, by `xtask.exe` running on Windows ([log](logs/package-abi-smoke-windows-gnu.txt)) |
 | Wrong expectations fail | wrong version exits 3; `scripts/test_release_scripts.py --package`: corrupted, missing, extra file and renamed folder all fail | not run |
-| `cargo xtask install` into a scratch folder | installed, refused a second time, replaced with `--force` | NOT RUN (it would write to the owner's live profile) |
+| `cargo xtask install` into a scratch folder | installed, refused a second time, replaced with `--force`; with the VST3 folder read-only `--force` fails and both installed plugins are unchanged | NOT RUN (it would write to the owner's live profile) |
 | Release steps replayed locally in a clean clone | version 0.1.1 resolved, stamped, packaged, archived, unpacked, smoke-tested; no tag, no push ([log](logs/release-dry-run-local.txt)). **Not the workflow.** | NOT RUN |
 | Licence audit | `cargo deny check licenses sources` exit 0; notices regenerated with `cargo about`; dependency pins hold ([log](logs/license-audit.txt)) | same lockfile |
 
