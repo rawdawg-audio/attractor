@@ -153,6 +153,10 @@ Release workflow uses; its CI run 51135165830 likewise not read). Neither has be
   its join, the editor's thread is still releasing its window for a moment after the close returns.
 * No test fails on this machine. The earlier flake in `at10_vst3_gui` was a test defect (a covered window on the shared
   desktop) and is fixed.
+* **Issue 10, fixed (2026-12-25):** a pending "Overwrite" question survived the factory preset picker and a state
+  restored by the host, so one click could put another sound into the file. Every replacement of the whole patch now
+  withdraws it. Gates on that branch: 236 tests in 18 targets, 0 failed; `at08_editor` also passes as a Windows (gnu)
+  executable; mutations `editor-overwrite-after-preset` and `editor-overwrite-after-restore` KILLED.
 * The benchmark depends on what else runs on this machine (see acceptance.md, AT-06).
 * The CLAP `NOTE_END` rule was decided from memory of the upstream header (ADR 0005).
 * The Release workflow has never executed anywhere.
