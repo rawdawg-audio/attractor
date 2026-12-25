@@ -222,6 +222,9 @@ copy unless told to:
 cargo xtask install --from dist/attractor-0.1.0-linux-x86_64
 ```
 
+With `--force` it replaces an installed copy. If that fails, the plugins that were installed are kept; close any host
+that has Attractor loaded and try again.
+
 Then rescan plugins in the host and add Attractor **as an instrument**. The files are not code-signed.
 
 ## Limits worth knowing

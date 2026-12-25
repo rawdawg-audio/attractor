@@ -42,6 +42,7 @@ EDITOR = ["-p", "attractor-editor", "--test", "at08_editor"]
 CLAP = ["-p", "attractor-clap", "--test", "at09_clap_abi"]
 CLAP_EDITOR = ["-p", "attractor-clap", "--test", "at09_clap_editor_path"]
 VST3 = ["-p", "attractor-vst3", "--test", "at10_vst3_abi"]
+XTASK = ["-p", "xtask"]
 PY = "python"  # marker: run scripts/test_release_scripts.py with the given test names
 
 
@@ -741,6 +742,13 @@ MUTATIONS = [
     ("vst3-panic-ignored", "VST3: the editor's panic request is dropped (AT-10)",
      "crates/vst3/src/lib.rs", "        if self.link.panic.swap(false, Ordering::AcqRel) {\n            engine.panic();", "        if self.link.panic.swap(false, Ordering::AcqRel) {",
      VST3 + ["telemetry_meter_and_panic"]),
+    # ---- the user-level install ------------------------------------------------------------------
+    ("install-no-rollback", "a forced install that fails half way leaves one plugin replaced (AT-13)",
+     "xtask/src/package.rs", "if let Err(e) = put_back(to, i < done) {", "if let Err(e) = put_back(to, i > done) {",
+     XTASK + ["a_forced_install_that_fails_half_way"]),
+    ("install-remove-first", "a forced install removes the installed plugins before the new ones are written (AT-13)",
+     "xtask/src/package.rs", 'remove_existing(&copy).and_then(|()| copy_tree(from, &copy))', 'remove_existing(to).and_then(|()| copy_tree(from, &copy))',
+     XTASK + ["a_forced_install_that_cannot_write"]),
     # ---- AT-13: the release guards and this check itself -----------------------------------------
     ("mutation-repair-overwrites", "repairing an interrupted mutation run overwrites newer work (AGENTS: preserve user work)",
      "scripts/mutation_check.py", "        if current == mutated:\n            path.write_text(original, encoding=\"utf-8\")", "        if current is not None:\n            path.write_text(original, encoding=\"utf-8\")",

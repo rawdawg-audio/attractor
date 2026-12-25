@@ -154,6 +154,11 @@ Release workflow uses; its CI run 51135165830 likewise not read). Neither has be
 * No test fails on this machine. The earlier flake in `at10_vst3_gui` was a test defect (a covered window on the shared
   desktop) and is fixed.
 * The benchmark depends on what else runs on this machine (see acceptance.md, AT-06).
+* **Issue 18, fixed (2026-12-25):** `cargo xtask install --force` deleted the installed plugins before it had written
+  the new ones. It now writes both copies first, moves the installed ones aside and puts them back if a step fails.
+  Gates on that branch: 238 tests in 18 targets, 0 failed; the `xtask` tests also pass as a Windows (gnu) executable;
+  mutations `install-no-rollback` and `install-remove-first` KILLED. Replacing a plugin that a running host has loaded
+  was not tried on Windows.
 * The CLAP `NOTE_END` rule was decided from memory of the upstream header (ADR 0005).
 * The Release workflow has never executed anywhere.
 * **Code review of 2026-12-22 (six findings, all fixed):** VST3 calls that find the engine taken are now counted
