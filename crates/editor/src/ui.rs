@@ -128,9 +128,25 @@ fn snapshot_values(port: &dyn HostPort) -> ParamValues {
     ParamValues(std::array::from_fn(|i| port.param(DESCRIPTORS[i].id)))
 }
 
-/// Index of the factory preset whose values are exactly `values`.
+/// How far apart, in normalized units, two values of a continuous parameter
+/// may be and still count as the same setting of a factory preset. VST3
+/// carries every edit in normalized form, and the way there and back is not
+/// exact for the logarithmic parameters (8 ms comes back as
+/// 7.999999999999998 ms); a host that keeps single-precision values adds
+/// about 1e-7. A millionth of the range is above both and far below
+/// anything a control or its value text can show.
+const SAME_SETTING: f64 = 1.0e-6;
+
+/// Index of the factory preset that `values` is: whole-number parameters are
+/// equal, the others are the same setting (see [`SAME_SETTING`]).
 pub fn matching_factory(values: &ParamValues) -> Option<usize> {
-    FACTORY.iter().position(|p| p.values() == *values)
+    FACTORY.iter().position(|p| {
+        let preset = p.values();
+        DESCRIPTORS.iter().all(|d| {
+            let (a, b) = (preset.get(d.id), values.get(d.id));
+            a == b || (!d.is_stepped() && (d.to_normalized(a) - d.to_normalized(b)).abs() <= SAME_SETTING)
+        })
+    })
 }
 
 /// `true` if records `per_record` model-time units apart are close enough
