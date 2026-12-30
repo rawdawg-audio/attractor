@@ -88,8 +88,9 @@ pub struct EditorUi {
     edit_focus: bool,
     /// Last user-visible message.
     pub status: String,
-    /// Factory preset shown when the patch matches none exactly.
-    last_factory: usize,
+    /// The factory preset loaded or recognised most recently: where the
+    /// arrows step from, also when the patch was edited since.
+    last_factory: Option<usize>,
     library_open: bool,
     save_name: String,
     import_path: String,
@@ -149,6 +150,62 @@ pub fn matching_factory(values: &ParamValues) -> Option<usize> {
     })
 }
 
+/// The factory preset the arrows go to from `last`, the one loaded or
+/// recognised most recently. Always its neighbour, whatever has been edited
+/// since; with no preset to start from, the first or the last of the list.
+fn neighbour(last: Option<usize>, forward: bool) -> usize {
+    let n = FACTORY.len();
+    match (last, forward) {
+        (Some(i), true) => (i + 1) % n,
+        (Some(i), false) => (i + n - 1) % n,
+        (None, true) => 0,
+        (None, false) => n - 1,
+    }
+}
+
+/// `true` when a button is pressed and released on it. The toolkit does not
+/// call it a click if the pointer moved more than a few points meanwhile or
+/// the press was a long one: then nothing would happen, without a word. A
+/// press that is released outside the button is still taken back.
+///
+/// Decided from the pointer events themselves: a hand that moves while it
+/// clicks often delivers the movement and the release in one frame, and the
+/// toolkit then reports neither a click nor a drag.
+fn activated(resp: &egui::Response) -> bool {
+    // Sensing the drag too keeps a moving press on this button (and off the scroll area).
+    let held = resp.interact(Sense::drag());
+    let key = held.id.with("pressed in frame");
+    let frame = held.ctx.cumulative_frame_nr();
+    let down = held.is_pointer_button_down_on();
+    // Only the previous frame counts: a button that was hidden meanwhile is not pressed any more.
+    let was_down = held.ctx.data_mut(|d| {
+        let last: Option<u64> = d.get_temp(key);
+        if down {
+            d.insert_temp(key, frame);
+        } else if last.is_some() {
+            d.remove::<u64>(key);
+        }
+        last.is_some_and(|l| frame.saturating_sub(l) <= 1)
+    });
+    if resp.clicked() {
+        return true;
+    }
+    held.ctx.input(|i| {
+        let mut on = was_down;
+        for event in &i.events {
+            if let egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, .. } = event {
+                let inside = held.interact_rect.contains(*pos);
+                if *pressed {
+                    on = inside && held.contains_pointer();
+                } else if std::mem::take(&mut on) {
+                    return inside;
+                }
+            }
+        }
+        false
+    })
+}
+
 /// `true` if records `per_record` model-time units apart are close enough
 /// on `model`'s attractor to be joined by straight lines without drawing a
 /// shape the trajectory does not have: a twentieth of the model's reference
@@ -167,7 +224,7 @@ impl EditorUi {
             edit_text: String::new(),
             edit_focus: false,
             status: String::new(),
-            last_factory: 0,
+            last_factory: None,
             library_open: false,
             save_name: String::new(),
             import_path: String::new(),
@@ -440,12 +497,12 @@ impl EditorUi {
 
             // Preset selector: previous, chooser, next.
             let current = matching_factory(&values);
-            if let Some(i) = current {
-                self.last_factory = i;
+            if current.is_some() {
+                self.last_factory = current;
             }
             let mut pick: Option<usize> = None;
-            if ui.button("<").on_hover_text("Previous factory preset").clicked() {
-                pick = Some((self.last_factory + FACTORY.len() - 1) % FACTORY.len());
+            if activated(&ui.button("<").on_hover_text("Previous factory preset")) {
+                pick = Some(neighbour(self.last_factory, false));
             }
             let shown = match current {
                 Some(i) => FACTORY[i].name.to_owned(),
@@ -454,21 +511,26 @@ impl EditorUi {
             ui.label("Preset");
             let combo = egui::ComboBox::from_id_salt("preset").selected_text(shown.clone()).width(170.0).height(460.0).show_ui(ui, |ui| {
                 for (i, p) in FACTORY.iter().enumerate() {
-                    if ui.selectable_label(current == Some(i), p.name).on_hover_text(p.description).clicked() {
+                    if activated(&ui.selectable_label(current == Some(i), p.name).on_hover_text(p.description)) {
                         pick = Some(i);
+                        ui.close();
                     }
                 }
             });
             // The accessible name carries what is selected, so assistive tools (and tests) read it.
             combo.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, format!("Preset: {shown}")));
-            if ui.button(">").on_hover_text("Next factory preset").clicked() {
-                pick = Some(if current.is_some() { (self.last_factory + 1) % FACTORY.len() } else { self.last_factory });
+            // The toolkit opens the list only on what it calls a click itself.
+            if !combo.response.clicked() && activated(&combo.response) {
+                egui::Popup::toggle_id(ui.ctx(), combo.response.id.with("popup"));
+            }
+            if activated(&ui.button(">").on_hover_text("Next factory preset")) {
+                pick = Some(neighbour(self.last_factory, true));
             }
             if let Some(i) = pick {
                 self.apply_patch(port, &FACTORY[i].values(), format!("Loaded {}", FACTORY[i].name));
-                self.last_factory = i;
+                self.last_factory = Some(i);
             }
-            if ui.selectable_label(self.library_open, "Save / Load").on_hover_text("Your own preset files").clicked() {
+            if activated(&ui.selectable_label(self.library_open, "Save / Load").on_hover_text("Your own preset files")) {
                 self.library_open = !self.library_open;
                 if self.library_open {
                     self.refresh_listing();
@@ -480,7 +542,7 @@ impl EditorUi {
                 .add(egui::Button::new(RichText::new("Panic").color(theme::HOT)).min_size(Vec2::new(56.0, 20.0)))
                 .on_hover_text("Silence every note now (all sound off). The patch is not changed.");
             self.panic_rect = Some(panic.rect);
-            if panic.clicked() {
+            if activated(&panic) {
                 port.panic();
                 self.status = "Panic: every note was silenced".into();
             }
@@ -500,7 +562,7 @@ impl EditorUi {
                     views::axis_name(plane.axes().0)
                 ));
                 resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, format!("Plane {}", plane.name())));
-                if resp.clicked() {
+                if activated(&resp) {
                     self.plane = plane;
                 }
             }
@@ -577,7 +639,7 @@ impl EditorUi {
                 if on {
                     self.rects[ParamId::Model.index()] = Some(resp.rect);
                 }
-                if resp.clicked() && !on {
+                if activated(&resp) && !on {
                     let _ = self.set_once(port, ParamId::Model, m.index() as f64);
                 }
             }
@@ -596,7 +658,7 @@ impl EditorUi {
                 if on {
                     self.rects[ParamId::Mode.index()] = Some(resp.rect);
                 }
-                if resp.clicked() && !on {
+                if activated(&resp) && !on {
                     let _ = self.set_once(port, ParamId::Mode, m.index() as f64);
                 }
             }
@@ -755,7 +817,7 @@ impl EditorUi {
                 .add(egui::Label::new(RichText::new(&text).color(theme::COLD).monospace()).sense(Sense::click()))
                 .on_hover_text("Click to type a value, then press Enter");
             field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{} value {text}", d.label)));
-            if field.clicked() {
+            if activated(&field) {
                 self.editing = Some(id);
                 self.edit_text.clear();
                 self.edit_focus = true;
@@ -940,7 +1002,7 @@ impl EditorUi {
                 self.confirm_overwrite = false;
             }
             let label = if self.confirm_overwrite { "Overwrite" } else { "Save" };
-            if ui.button(label).clicked() {
+            if activated(&ui.button(label)) {
                 self.save(port);
             }
         });
@@ -948,7 +1010,7 @@ impl EditorUi {
             let label = ui.label("Load file");
             ui.add(egui::TextEdit::singleline(&mut self.import_path).desired_width(300.0).hint_text("path to a .attractorpreset file"))
                 .labelled_by(label.id);
-            if ui.button("Load").clicked() {
+            if activated(&ui.button("Load")) {
                 let path = PathBuf::from(self.import_path.trim());
                 self.import(&path, port);
             }
@@ -959,7 +1021,7 @@ impl EditorUi {
         }
         ui.horizontal_wrapped(|ui| {
             for (name, path) in listing {
-                if ui.button(format!("Load {name}")).clicked() {
+                if activated(&ui.button(format!("Load {name}"))) {
                     self.import(&path, port);
                 }
             }

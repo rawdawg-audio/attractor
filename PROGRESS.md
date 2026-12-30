@@ -155,7 +155,16 @@ Release workflow uses; its CI run 51135165830 likewise not read). Neither has be
   because the normalized round trip changes the last bits of the logarithmic parameters and the editor compared
   exactly. It now compares settings (`ui::SAME_SETTING`). Gates on that branch: 237 tests in 18 targets, 0 failed;
   `at08_editor` and `at10_vst3_abi` also pass as Windows (gnu) executables; mutations `editor-preset-exact` and
-  `editor-preset-loose` KILLED. Not checked in a real host.
+  `editor-preset-loose` KILLED. Checked in rawDAWg `9c4b8a0`'s build of 2026-12-28 on 2026-12-30: a VST3 project saved
+  on "Magnetic Growl" reopened as "Custom patch" before, under its name after.
+* **Preset arrows, fixed (2026-12-30):** after any edit ">" reloaded the preset the player was on, so the sound seemed
+  not to change (reported by the owner; reproduced in rawDAWg in both formats). The arrows now always go to the
+  neighbour of the last preset (`ui::neighbour`). Separately, a button press was lost when the pointer moved more than
+  6 points or the press lasted over 0.8 s (the toolkit's definition of a click); buttons now act on press and release
+  over them (`ui::activated`). In rawDAWg, software OpenGL, with pointer events sent to the editor's window: 32 of 32
+  arrow presses acted, 16 per format, 24 of them moving or long. Gates on that branch: 239 tests in 18 targets, 0 failed;
+  mutations `editor-arrow-reloads`, `editor-moving-click-lost` and `editor-press-not-taken-back` KILLED. Not run: the
+  Windows build of the plugins, listening.
 * No test fails on this machine. The earlier flake in `at10_vst3_gui` was a test defect (a covered window on the shared
   desktop) and is fixed.
 * The benchmark depends on what else runs on this machine (see acceptance.md, AT-06).

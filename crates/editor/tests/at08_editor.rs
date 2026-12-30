@@ -700,6 +700,143 @@ fn a_factory_preset_is_recognised_after_the_normalized_round_trip_and_nothing_el
     assert_eq!(values(&h), FACTORY[i + 1].values());
 }
 
+/// The arrows go to the neighbour of the preset that was loaded last, also
+/// when a control was changed since: reloading the same preset left the
+/// player with the sound they were moving away from.
+#[test]
+fn the_arrows_step_to_the_neighbour_also_after_an_edit() {
+    let n = FACTORY.len();
+    for i in 0..n {
+        for (arrow, to) in [(">", (i + 1) % n), ("<", (i + n - 1) % n)] {
+            let mut h = harness(Fixture::with_values(&FACTORY[i].values(), true));
+            let (from, at) = slider_points(&h, "Dynamics", 0.2, 0.47);
+            drag(&mut h, from, at);
+            h.get_by_role_and_label(Role::ComboBox, "Preset: Custom patch");
+            h.get_by_label(arrow).click();
+            h.run();
+            assert_eq!(values(&h), FACTORY[to].values(), "{arrow} from an edited {}", FACTORY[i].name);
+            h.get_by_role_and_label(Role::ComboBox, &format!("Preset: {}", FACTORY[to].name));
+        }
+    }
+    // Automation from the host is an edit like any other.
+    let mut h = harness(Fixture::with_values(&FACTORY[3].values(), true));
+    h.state().port.host_sets(P::Rate, 0.3);
+    h.run();
+    h.get_by_label(">").click();
+    h.run();
+    assert_eq!(values(&h), FACTORY[4].values());
+    // An editor opened on a patch that is no preset starts at the ends of the list.
+    let custom = FACTORY[7].values().with(P::Rate, 0.3);
+    for (arrow, to) in [(">", 0), ("<", n - 1)] {
+        let mut h = harness(Fixture::with_values(&custom, true));
+        h.get_by_label(arrow).click();
+        h.run();
+        assert_eq!(values(&h), FACTORY[to].values(), "{arrow} from a patch that is no preset");
+    }
+}
+
+/// Presses near the left end of `rect`, moves to the right end and releases there.
+fn moving_click(h: &mut Harness<'_, Fixture>, rect: egui::Rect) {
+    let (from, to) = (rect.left_center() + egui::vec2(2.0, 0.0), rect.right_center() - egui::vec2(2.0, 0.0));
+    assert!(from.distance(to) > 10.0, "further than the toolkit lets a click move: {rect:?}");
+    drag(h, from, to);
+}
+
+/// A button acts when it is pressed and released on it, however far the
+/// pointer moved on the button and however long the press was. Released
+/// anywhere else, it does nothing.
+#[test]
+fn a_button_pressed_with_a_moving_or_resting_pointer_still_acts() {
+    let mut h = tall(Fixture::with_values(&FACTORY[5].values(), true));
+    let next = h.get_by_label(">").rect();
+    let previous = h.get_by_label("<").rect();
+    moving_click(&mut h, next);
+    assert_eq!(values(&h), FACTORY[6].values(), "next, once");
+    moving_click(&mut h, previous);
+    moving_click(&mut h, previous);
+    assert_eq!(values(&h), FACTORY[4].values(), "previous, once per press");
+    // Held for more than a second (50 ms per frame).
+    press(&mut h, next.center());
+    h.run_steps(30);
+    assert_eq!(values(&h), FACTORY[4].values(), "nothing happens before the release");
+    release(&mut h, next.center());
+    assert_eq!(values(&h), FACTORY[5].values(), "a long press");
+
+    // The movement and the release arrive in one frame, as they do from a real window; then the press too.
+    let button = |at: egui::Pos2, pressed| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let (left, right) = (next.left_center() + egui::vec2(2.0, 0.0), next.right_center() - egui::vec2(2.0, 0.0));
+    press(&mut h, left);
+    h.event(egui::Event::PointerMoved(right));
+    h.event(button(right, false));
+    h.run();
+    assert_eq!(values(&h), FACTORY[6].values(), "moved and released in one frame");
+    h.event(egui::Event::PointerMoved(left));
+    h.run();
+    h.event(button(left, true));
+    h.event(egui::Event::PointerMoved(right));
+    h.event(button(right, false));
+    h.run();
+    assert_eq!(values(&h), FACTORY[7].values(), "pressed, moved and released in one frame");
+    // The other mouse buttons do nothing.
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton {
+            pos: right,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(30);
+    }
+    assert_eq!(values(&h), FACTORY[7].values(), "the secondary button");
+
+    // Taken back: released off the button. And a drag that began elsewhere does not press it.
+    h.state().port.take_events();
+    drag(&mut h, next.center(), next.center() + egui::vec2(0.0, 60.0));
+    drag(&mut h, next.center(), previous.center());
+    press(&mut h, next.center());
+    h.event(egui::Event::PointerMoved(previous.center()));
+    h.event(button(previous.center(), false));
+    h.run();
+    let (slider, _) = slider_points(&h, "Velocity", 0.5, 0.5);
+    drag(&mut h, slider, next.center());
+    assert!(sets(&h.state().port.take_events()).iter().all(|id| *id == P::Velocity), "no preset was loaded");
+
+    // The other buttons follow the same rule.
+    let thomas = h.state().ui.model_button_rect(Model::Thomas).unwrap();
+    moving_click(&mut h, thomas);
+    assert_eq!(value(&h, P::Model), Model::Thomas.index() as f64);
+    let orbit = h.state().ui.mode_button_rect(Mode::Orbit).unwrap();
+    moving_click(&mut h, orbit);
+    assert_eq!(value(&h, P::Mode), Mode::Orbit.index() as f64);
+    let panic = h.state().ui.panic_rect().unwrap();
+    moving_click(&mut h, panic);
+    assert_eq!(h.state().port.panics.load(Ordering::Acquire), 1);
+    let plane = h.get_by_label("Plane YZ").rect();
+    moving_click(&mut h, plane);
+    assert_eq!(h.state().ui.plane(), Plane::YZ);
+    let library = h.get_by_label("Save / Load").rect();
+    moving_click(&mut h, library);
+    h.get_by_label("No saved presets yet");
+    let field = h.get_by_label_contains("Velocity value").rect();
+    moving_click(&mut h, field);
+    assert!(h.get_by_role_and_label(Role::TextInput, "Velocity").is_focused());
+    h.key_press(egui::Key::Escape);
+    h.run();
+    // The picker opens, takes a choice and closes.
+    let picker = h.get_by_role(Role::ComboBox).rect();
+    moving_click(&mut h, picker);
+    let item = h.get_by_label("Labyrinth").rect();
+    moving_click(&mut h, item);
+    h.get_by_role_and_label(Role::ComboBox, "Preset: Labyrinth");
+    assert!(h.query_by_label("Alien Reed").is_none(), "the list closed");
+    assert!(well_formed(&h.state().port.take_events()));
+}
+
 #[test]
 fn host_automation_and_restores_show_up_and_are_never_echoed() {
     let mut h = harness(Fixture::new(true));
