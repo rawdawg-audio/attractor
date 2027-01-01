@@ -771,6 +771,39 @@ fn the_arrows_step_to_the_neighbour_also_after_an_edit() {
     }
 }
 
+/// A preset the plugin refused, or took only in part, was not loaded: the
+/// next press of an arrow tries the same one again instead of skipping it.
+#[test]
+fn a_refused_preset_does_not_move_the_arrows_on() {
+    let i = FACTORY.iter().position(|p| p.name == "Spiral Bass").unwrap();
+    for (arrow, to) in [(">", i + 1), ("<", i - 1)] {
+        for partly in [false, true] {
+            let mut h = harness(Fixture::with_values(&FACTORY[i].values(), true));
+            let (from, at) = slider_points(&h, "Dynamics", 0.2, 0.47);
+            drag(&mut h, from, at);
+            let edited = values(&h);
+            h.get_by_role_and_label(Role::ComboBox, "Preset: Custom patch");
+            let refuse = |h: &Harness<'_, Fixture>, on: bool| {
+                let port = &h.state().port;
+                if partly { &port.refuse_values } else { &port.refuse }.store(on, Ordering::Relaxed);
+            };
+            refuse(&h, true);
+            // Twice by the arrow, then another one from the list.
+            for _ in 0..2 {
+                h.get_by_label(arrow).click();
+                h.run();
+                assert!(has_text(&h, "Not loaded completely"));
+            }
+            choose_preset(&mut h, "Labyrinth");
+            assert_eq!(values(&h), edited, "nothing was taken");
+            refuse(&h, false);
+            h.get_by_label(arrow).click();
+            h.run();
+            assert_eq!(values(&h), FACTORY[to].values(), "{arrow}: the neighbour of Spiral Bass, not one further");
+        }
+    }
+}
+
 /// Presses near the left end of `rect`, moves to the right end and releases there.
 fn moving_click(h: &mut Harness<'_, Fixture>, rect: egui::Rect) {
     let (from, to) = (rect.left_center() + egui::vec2(2.0, 0.0), rect.right_center() - egui::vec2(2.0, 0.0));
@@ -798,46 +831,22 @@ fn a_button_pressed_with_a_moving_or_resting_pointer_still_acts() {
     release(&mut h, next.center());
     assert_eq!(values(&h), FACTORY[5].values(), "a long press");
 
-    // The movement and the release arrive in one frame, as they do from a real window; then the press too.
-    let button = |at: egui::Pos2, pressed| egui::Event::PointerButton {
-        pos: at,
-        button: egui::PointerButton::Primary,
-        pressed,
-        modifiers: egui::Modifiers::NONE,
-    };
-    let (left, right) = (next.left_center() + egui::vec2(2.0, 0.0), next.right_center() - egui::vec2(2.0, 0.0));
-    press(&mut h, left);
-    h.event(egui::Event::PointerMoved(right));
-    h.event(button(right, false));
-    h.run();
-    assert_eq!(values(&h), FACTORY[6].values(), "moved and released in one frame");
-    h.event(egui::Event::PointerMoved(left));
-    h.run();
-    h.event(button(left, true));
-    h.event(egui::Event::PointerMoved(right));
-    h.event(button(right, false));
-    h.run();
-    assert_eq!(values(&h), FACTORY[7].values(), "pressed, moved and released in one frame");
     // The other mouse buttons do nothing.
     for pressed in [true, false] {
         h.event(egui::Event::PointerButton {
-            pos: right,
+            pos: next.center(),
             button: egui::PointerButton::Secondary,
             pressed,
             modifiers: egui::Modifiers::NONE,
         });
         h.run_steps(30);
     }
-    assert_eq!(values(&h), FACTORY[7].values(), "the secondary button");
+    assert_eq!(values(&h), FACTORY[5].values(), "the secondary button");
 
     // Taken back: released off the button. And a drag that began elsewhere does not press it.
     h.state().port.take_events();
     drag(&mut h, next.center(), next.center() + egui::vec2(0.0, 60.0));
     drag(&mut h, next.center(), previous.center());
-    press(&mut h, next.center());
-    h.event(egui::Event::PointerMoved(previous.center()));
-    h.event(button(previous.center(), false));
-    h.run();
     let (slider, _) = slider_points(&h, "Velocity", 0.5, 0.5);
     drag(&mut h, slider, next.center());
     assert!(sets(&h.state().port.take_events()).iter().all(|id| *id == P::Velocity), "no preset was loaded");
@@ -896,6 +905,141 @@ fn a_typed_edit_makes_a_custom_patch_however_small_it_is() {
         assert!(h.query_by_label(&format!("Preset: {name}")).is_none(), "the edited patch still carries the name {name}");
         h.get_by_role_and_label(Role::ComboBox, "Preset: Custom patch");
     }
+}
+
+/// Gives the editor `events` in one frame. (`Harness::event` gives every event a frame of its own.)
+fn frame(h: &mut Harness<'_, Fixture>, events: &[egui::Event]) {
+    h.input_mut().events.extend_from_slice(events);
+    h.step();
+}
+
+/// What a press does is decided by where it began and ended, and by nothing
+/// else: not by the distance moved, and not by how the window system's events
+/// fall into frames. Every gesture is played in every way of cutting it up.
+#[test]
+fn a_press_means_the_same_however_its_events_fall_into_frames() {
+    use egui::Event::{PointerGone, PointerMoved};
+    let mut h = harness(Fixture::new(true));
+    let panic = h.state().ui.panic_rect().unwrap();
+    let (left, right) = (panic.left_center() + egui::vec2(2.0, 0.0), panic.right_center() - egui::vec2(1.5, 0.0));
+    // Closer to the press than the distance the toolkit lets a click move, but not on the button.
+    let outside = panic.right_center() + egui::vec2(1.5, 0.0);
+    let far = h.get_by_label("ATTRACTOR").rect().center();
+    let button =
+        |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    let (down, up) = (|at| button(at, true), |at| button(at, false));
+    let gestures = [
+        ("a plain click", vec![PointerMoved(left), down(left), up(left)], 1),
+        ("moved on the button", vec![PointerMoved(left), down(left), PointerMoved(right), up(right)], 1),
+        ("moved, released, moved away", vec![PointerMoved(left), down(left), PointerMoved(right), up(right), PointerMoved(far)], 1),
+        ("released just outside", vec![PointerMoved(right), down(right), PointerMoved(outside), up(outside)], 0),
+        ("released far away", vec![PointerMoved(left), down(left), PointerMoved(far), up(far)], 0),
+        ("released outside, then back", vec![PointerMoved(right), down(right), PointerMoved(outside), up(outside), PointerMoved(right)], 0),
+        ("left the button and came back", vec![down(left), PointerMoved(far), PointerMoved(right), up(right)], 1),
+        ("left the window and came back", vec![down(left), PointerGone, PointerMoved(right), up(right)], 1),
+        ("pressed just outside", vec![PointerMoved(outside), down(outside), PointerMoved(right), up(right)], 0),
+        ("pressed elsewhere", vec![PointerMoved(far), down(far), PointerMoved(left), up(left)], 0),
+        ("taken back, then meant", vec![down(left), up(far), down(right), up(right)], 1),
+        ("clicked, then clicked elsewhere", vec![down(left), up(left), down(far), up(far)], 1),
+    ];
+    for (what, events, times) in gestures {
+        for cuts in 0..1u32 << (events.len() - 1) {
+            frame(&mut h, &[PointerMoved(far)]);
+            h.run();
+            let before = h.state().port.panics.load(Ordering::Acquire);
+            let mut from = 0;
+            for to in 1..=events.len() {
+                if to == events.len() || cuts & (1 << (to - 1)) != 0 {
+                    frame(&mut h, &events[from..to]);
+                    from = to;
+                }
+            }
+            h.run();
+            let acted = h.state().port.panics.load(Ordering::Acquire) - before;
+            assert_eq!(acted, times, "{what}, cut into frames as {cuts:#b}");
+        }
+    }
+    assert!(h.state().port.take_events().is_empty(), "no control was touched");
+
+    // The same at the edge of an arrow: no preset is loaded, no edit is lost. And with motion after the release.
+    let (from, at) = slider_points(&h, "Dynamics", 0.2, 0.47);
+    drag(&mut h, from, at);
+    let edited = values(&h);
+    let next = h.get_by_label(">").rect();
+    let (inside, outside) = (next.right_center() - egui::vec2(1.5, 0.0), next.right_center() + egui::vec2(1.5, 0.0));
+    frame(&mut h, &[PointerMoved(inside), down(inside)]);
+    frame(&mut h, &[PointerMoved(outside), up(outside)]);
+    h.run();
+    assert_eq!(values(&h), edited, "released outside the arrow");
+    let start = next.left_center() + egui::vec2(1.5, 0.0);
+    frame(&mut h, &[PointerMoved(start), down(start), PointerMoved(inside), up(inside), PointerMoved(far)]);
+    h.run();
+    assert!(FACTORY.iter().any(|p| p.values() == values(&h)), "the arrow acted");
+
+    // The preset list, which the toolkit opens by its own rule: that one does not count either.
+    let picker = h.get_by_role(Role::ComboBox).rect();
+    let (inside, outside) = (picker.right_center() - egui::vec2(1.5, 0.0), picker.right_center() + egui::vec2(1.5, 0.0));
+    let open = |h: &Harness<'_, Fixture>| h.query_by_label("Alien Reed").is_some();
+    frame(&mut h, &[PointerMoved(inside), down(inside)]);
+    frame(&mut h, &[PointerMoved(outside), up(outside)]);
+    assert!(!open(&h), "the list does not even flash up");
+    h.run();
+    assert!(!open(&h), "released outside the picker");
+    frame(&mut h, &[PointerMoved(picker.left_center()), down(picker.left_center() + egui::vec2(2.0, 0.0)), up(inside), PointerMoved(far)]);
+    h.run();
+    assert!(open(&h), "pressed and released on the picker");
+    // An open list covers the buttons below it: only the list gets the press.
+    let _ = h.state().port.take_events();
+    let item = h.get_by_label("Labyrinth").rect();
+    frame(&mut h, &[PointerMoved(item.center()), down(item.center()), up(item.center()), PointerMoved(far)]);
+    h.run();
+    h.get_by_role_and_label(Role::ComboBox, "Preset: Labyrinth");
+    assert!(!open(&h), "the list closed");
+    assert_eq!(values(&h), FACTORY.iter().find(|p| p.name == "Labyrinth").unwrap().values());
+}
+
+/// A tooltip that is still up over a button does not keep a press from it.
+#[test]
+fn a_tooltip_over_a_button_does_not_swallow_the_press() {
+    let mut h = harness(Fixture::new(true));
+    let (panic, thomas) = (h.state().ui.panic_rect().unwrap().center(), h.state().ui.model_button_rect(Model::Thomas).unwrap().center());
+    h.hover_at(panic);
+    h.run_steps(30);
+    let covered = h.ctx.memory(|m| {
+        let tips: Vec<_> = m.layer_ids().filter(|l| l.order == egui::Order::Tooltip).collect();
+        tips.iter().any(|l| m.area_rect(l.id).is_some_and(|r| r.contains(thomas)))
+    });
+    assert!(covered, "the tooltip of Panic no longer lies over the Thomas button: find another pair");
+    let button = |pressed| egui::Event::PointerButton {
+        pos: thomas,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    frame(&mut h, &[egui::Event::PointerMoved(thomas), button(true), button(false)]);
+    h.run();
+    assert_eq!(value(&h, P::Model), Model::Thomas.index() as f64);
+}
+
+/// Without a pointer: the keyboard and assistive tools press buttons too.
+#[test]
+fn buttons_work_with_the_keyboard_and_with_assistive_tools() {
+    let mut h = harness(Fixture::with_values(&FACTORY[5].values(), true));
+    for (k, key) in [egui::Key::Enter, egui::Key::Space].into_iter().enumerate() {
+        h.get_by_label(">").focus();
+        h.run();
+        h.key_press(key);
+        h.run();
+        assert_eq!(values(&h), FACTORY[6 + k].values(), "{key:?}, once");
+    }
+    h.get_by_label("<").click_accesskit();
+    h.run();
+    assert_eq!(values(&h), FACTORY[6].values(), "an assistive tool, once");
+    h.get_by_role(Role::ComboBox).click_accesskit();
+    h.run();
+    h.get_by_label("Labyrinth").click_accesskit();
+    h.run();
+    h.get_by_role_and_label(Role::ComboBox, "Preset: Labyrinth");
 }
 
 #[test]

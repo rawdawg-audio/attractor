@@ -88,7 +88,7 @@ pub struct EditorUi {
     edit_focus: bool,
     /// Last user-visible message.
     pub status: String,
-    /// The factory preset loaded or recognised most recently: where the
+    /// The factory preset loaded completely or recognised most recently: where the
     /// arrows step from, also when the patch was edited since.
     last_factory: Option<usize>,
     library_open: bool,
@@ -177,47 +177,57 @@ fn neighbour(last: Option<usize>, forward: bool) -> usize {
     }
 }
 
-/// `true` when a button is pressed and released on it. The toolkit does not
-/// call it a click if the pointer moved more than a few points meanwhile or
-/// the press was a long one: then nothing would happen, without a word. A
-/// press that is released outside the button is still taken back.
+/// The button a press or a release at `pos` is on: the topmost widget there
+/// that takes clicks, as the previous frame showed it. A list that is open
+/// covers what is below it; a tooltip covers nothing.
+fn button_at(ctx: &egui::Context, pos: egui::Pos2) -> Option<egui::Id> {
+    let layers: Vec<egui::LayerId> = ctx.memory(|m| m.layer_ids().filter(|l| l.order != egui::Order::Tooltip).collect());
+    ctx.viewport(|v| {
+        let shown = &v.prev_pass.widgets;
+        let at = |layer: egui::LayerId| shown.get_layer(layer).filter(move |w| w.interact_rect.contains(pos));
+        let top = layers.into_iter().rev().find(|layer| at(*layer).next().is_some())?;
+        at(top).filter(|w| w.sense.senses_click()).last().filter(|w| w.enabled).map(|w| w.id)
+    })
+}
+
+/// `true` when a button is pressed and released on it, or activated with the
+/// keyboard or by an assistive tool.
 ///
-/// Decided from the pointer events themselves: a hand that moves while it
-/// clicks often delivers the movement and the release in one frame, and the
-/// toolkit then reports neither a click nor a drag.
+/// The toolkit's own click is not used for the pointer, because its rule is
+/// another one: no click if the pointer moved more than a few points or the
+/// press was a long one (then nothing would happen, without a word), but a
+/// click if the release was just outside the button, which takes a press back.
+/// It also looks at the pointer's last position in a frame only. Here every
+/// press and release is judged where it happened, so the answer does not
+/// depend on how the window system's events are spread over the frames.
 fn activated(resp: &egui::Response) -> bool {
     // Sensing the drag too keeps a moving press on this button (and off the scroll area).
     let held = resp.interact(Sense::drag());
+    let ctx = &held.ctx;
     let key = held.id.with("pressed in frame");
-    let frame = held.ctx.cumulative_frame_nr();
-    let down = held.is_pointer_button_down_on();
+    let frame = ctx.cumulative_frame_nr();
     // Only the previous frame counts: a button that was hidden meanwhile is not pressed any more.
-    let was_down = held.ctx.data_mut(|d| {
-        let last: Option<u64> = d.get_temp(key);
-        if down {
-            d.insert_temp(key, frame);
-        } else if last.is_some() {
-            d.remove::<u64>(key);
-        }
-        last.is_some_and(|l| frame.saturating_sub(l) <= 1)
+    let mut pressed = ctx.data(|d| d.get_temp::<u64>(key)).is_some_and(|last| frame.saturating_sub(last) <= 1);
+    let was_pressed = pressed;
+    let mut acted = false;
+    let primary: Vec<(egui::Pos2, bool)> = ctx.input(|i| {
+        let button = |e: &egui::Event| match e {
+            egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, .. } => Some((*pos, *pressed)),
+            _ => None,
+        };
+        i.events.iter().filter_map(button).collect()
     });
-    if resp.clicked() {
-        return true;
+    for (pos, down) in primary {
+        let here = held.enabled() && button_at(ctx, pos) == Some(held.id);
+        acted |= !down && pressed && here;
+        pressed = down && here;
     }
-    held.ctx.input(|i| {
-        let mut on = was_down;
-        for event in &i.events {
-            if let egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, .. } = event {
-                let inside = held.interact_rect.contains(*pos);
-                if *pressed {
-                    on = inside && held.contains_pointer();
-                } else if std::mem::take(&mut on) {
-                    return inside;
-                }
-            }
-        }
-        false
-    })
+    if pressed {
+        ctx.data_mut(|d| d.insert_temp(key, frame));
+    } else if was_pressed {
+        ctx.data_mut(|d| d.remove::<u64>(key));
+    }
+    acted || resp.flags.contains(egui::response::Flags::FAKE_PRIMARY_CLICKED)
 }
 
 /// `true` if records `per_record` model-time units apart are close enough
@@ -402,8 +412,8 @@ impl EditorUi {
     /// Applies a whole patch from the editor: one gesture per parameter
     /// that actually changes. Says what happened in the status line:
     /// `loaded` if every change was taken, otherwise that the patch was
-    /// not (or only partly) applied.
-    fn apply_patch(&mut self, port: &dyn HostPort, values: &ParamValues, loaded: String) {
+    /// not (or only partly) applied. Returns whether every change was taken.
+    fn apply_patch(&mut self, port: &dyn HostPort, values: &ParamValues, loaded: String) -> bool {
         let mut refused = 0;
         for d in DESCRIPTORS.iter() {
             if port.param(d.id) != values.get(d.id) && !self.set_once(port, d.id, values.get(d.id)) {
@@ -411,6 +421,7 @@ impl EditorUi {
             }
         }
         self.status = if refused == 0 { loaded } else { format!("Not loaded completely: {refused} control(s) were refused. {QUEUE_FULL}") };
+        refused == 0
     }
 
     /// Decides what the portrait and the scope show this frame.
@@ -533,16 +544,25 @@ impl EditorUi {
             });
             // The accessible name carries what is selected, so assistive tools (and tests) read it.
             combo.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, format!("Preset: {shown}")));
-            // The toolkit opens the list only on what it calls a click itself.
-            if !combo.response.clicked() && activated(&combo.response) {
-                egui::Popup::toggle_id(ui.ctx(), combo.response.id.with("popup"));
+            // The toolkit opens and closes the list on what it calls a click itself.
+            let list = combo.response.id.with("popup");
+            match (activated(&combo.response), combo.response.clicked()) {
+                (true, false) => egui::Popup::toggle_id(ui.ctx(), list),
+                (false, true) if egui::Popup::is_id_open(ui.ctx(), list) => {
+                    egui::Popup::close_id(ui.ctx(), list);
+                    // The list is in this frame already: draw the frame again without it.
+                    ui.ctx().request_discard("the press on the preset list was taken back");
+                }
+                _ => {}
             }
             if activated(&ui.button(">").on_hover_text("Next factory preset")) {
                 pick = Some(neighbour(self.last_factory, true));
             }
             if let Some(i) = pick {
-                self.apply_patch(port, &FACTORY[i].values(), format!("Loaded {}", FACTORY[i].name));
-                self.last_factory = Some(i);
+                // A preset the plugin did not take is not where the arrows step from.
+                if self.apply_patch(port, &FACTORY[i].values(), format!("Loaded {}", FACTORY[i].name)) {
+                    self.last_factory = Some(i);
+                }
             }
             if activated(&ui.selectable_label(self.library_open, "Save / Load").on_hover_text("Your own preset files")) {
                 self.library_open = !self.library_open;

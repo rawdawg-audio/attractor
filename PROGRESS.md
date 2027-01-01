@@ -164,11 +164,15 @@ Release workflow uses; its CI run 51135165830 likewise not read). Neither has be
 * **Preset arrows, fixed (2026-12-30):** after any edit ">" reloaded the preset the player was on, so the sound seemed
   not to change (reported by the owner; reproduced in rawDAWg in both formats). The arrows now always go to the
   neighbour of the last preset (`ui::neighbour`). Separately, a button press was lost when the pointer moved more than
-  6 points or the press lasted over 0.8 s (the toolkit's definition of a click); buttons now act on press and release
-  over them (`ui::activated`). In rawDAWg, software OpenGL, with pointer events sent to the editor's window: 32 of 32
-  arrow presses acted, 16 per format, 24 of them moving or long. Gates on that branch: 239 tests in 18 targets, 0 failed;
-  mutations `editor-arrow-reloads`, `editor-moving-click-lost` and `editor-press-not-taken-back` KILLED. Not run: the
-  Windows build of the plugins, listening.
+  6 points or the press lasted over 0.8 s (the toolkit's definition of a click); buttons now act when they are pressed
+  and released on (`ui::activated`). In rawDAWg, software OpenGL, with pointer events sent to the editor's window: 32 of
+  32 arrow presses acted, 16 per format, 24 of them moving or long. That was the first version. The review of pull
+  request 29 (2027-01-01) found that it still took the toolkit's click when the release was just outside the button, lost
+  a press when the pointer moved away in the frame of the release, and moved the arrows on from a preset the plugin had
+  refused. Each press and release is now judged where it happened (`ui::button_at`), tested with twelve gestures in every
+  way their events can fall into frames. Gates on that branch: 244 tests in 18 targets, 0 failed; `at08_editor` and
+  `at10_vst3_abi` also pass as Windows (gnu) executables; the eleven mutations of the arrows and the buttons KILLED. Not
+  run: the final version in a real host, listening.
 * No test fails on this machine. The earlier flake in `at10_vst3_gui` was a test defect (a covered window on the shared
   desktop) and is fixed.
 * The benchmark depends on what else runs on this machine (see acceptance.md, AT-06).
