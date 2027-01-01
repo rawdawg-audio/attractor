@@ -11,7 +11,7 @@ use at_core::dynamics::{Mode, Model};
 use at_core::engine::{Engine, Meter, PrepareSpec, TrajectoryPoint};
 use at_core::integrator::{self, admitted, advance, StepPlan};
 use at_core::midi::{EventBuffer, EventKind, NoteAddr, Origin};
-use at_core::params::{ParamId as P, ParamValues, DESCRIPTORS};
+use at_core::params::{Mapping, ParamDesc, ParamId as P, ParamValues, DESCRIPTORS};
 use at_core::presets::FACTORY;
 use at_core::rt::{Telemetry, SCOPE_RING};
 use at_core::seed::WarmTables;
@@ -659,8 +659,8 @@ fn choosing_presets_reports_exactly_the_changed_parameters() {
 }
 
 /// VST3 carries values in normalized form, and the round trip changes the
-/// last bits of the logarithmic parameters. The preset is still that preset;
-/// a change a person can make is not.
+/// last bits of the logarithmic parameters. The preset is still that preset,
+/// however often it makes the trip; any other value is not, however close.
 #[test]
 fn a_factory_preset_is_recognised_after_the_normalized_round_trip_and_nothing_else_is() {
     let mut inexact = 0;
@@ -674,8 +674,44 @@ fn a_factory_preset_is_recognised_after_the_normalized_round_trip_and_nothing_el
             single.set(d.id, d.sanitize_normalized(n as f32 as f64).unwrap());
         }
         inexact += usize::from(double != exact);
-        for (what, v) in [("exact", exact), ("double", double), ("single", single)] {
-            assert_eq!(matching_factory(&v), Some(i), "{} ({what})", preset.name);
+        for (what, mut v) in [("exact", exact), ("double", double), ("single", single)] {
+            for trip in 0..10 {
+                assert_eq!(matching_factory(&v), Some(i), "{} ({what}, {trip} more round trips)", preset.name);
+                for d in DESCRIPTORS.iter() {
+                    assert_eq!(d.format_plain(v.get(d.id)), d.format_plain(exact.get(d.id)), "{} ({what}): {}", preset.name, d.key);
+                    v.set(d.id, d.sanitize_normalized(d.to_normalized(v.get(d.id))).unwrap());
+                }
+            }
+        }
+        // Anything else is another patch. The values are put in place as they are: what may not reach
+        // the patch (a value that is not a number, or out of range) must not be taken for it either.
+        let custom = |d: &ParamDesc, x: f64, what: &str| {
+            let mut v = exact;
+            v.0[d.id.index()] = x;
+            assert_eq!(matching_factory(&v), None, "{} with {} = {x:?} ({what})", preset.name, d.key);
+        };
+        for d in DESCRIPTORS.iter() {
+            for x in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, d.min - 1.0, d.max + 1.0, d.min.next_down(), d.max.next_up()] {
+                custom(d, x, "invalid");
+            }
+            let v = exact.get(d.id);
+            let n = d.to_normalized(v);
+            let inexact = d.mapping == Mapping::Log && v != d.min && v != d.max;
+            for (from, carried) in [(v, n), (d.to_plain(n as f32 as f64), n as f32 as f64)] {
+                if d.is_stepped() || !inexact {
+                    custom(d, from.next_up(), "the next number");
+                    custom(d, from.next_down(), "the number before");
+                }
+                if !d.is_stepped() {
+                    custom(d, d.to_plain(if carried < 0.5 { carried + 1.0e-9 } else { carried - 1.0e-9 }), "a billionth of the range away");
+                }
+                // Where an allowance is needed, nothing inside it may look different.
+                if inexact {
+                    for e in [-16.0 * f64::EPSILON, 16.0 * f64::EPSILON] {
+                        assert_eq!(d.format_plain(d.to_plain(carried + e)), d.format_plain(v), "{}: {}", preset.name, d.key);
+                    }
+                }
+            }
         }
         // One step of what the value text shows, or of a whole-number parameter, is another patch.
         for d in DESCRIPTORS.iter() {
@@ -835,6 +871,31 @@ fn a_button_pressed_with_a_moving_or_resting_pointer_still_acts() {
     h.get_by_role_and_label(Role::ComboBox, "Preset: Labyrinth");
     assert!(h.query_by_label("Alien Reed").is_none(), "the list closed");
     assert!(well_formed(&h.state().port.take_events()));
+}
+
+/// The name goes with the first edit, however small. 0.125 is the middle
+/// between two value texts, so a step of a ten-millionth changes what the Rate
+/// field shows; the next number after Width 0.1 shows the same and is still
+/// neither the preset's value nor anything a host could have made of it.
+#[test]
+fn a_typed_edit_makes_a_custom_patch_however_small_it_is() {
+    let cases = [
+        ("Slow Collapse", P::Rate, "Rate", "0.1250001", ["0.12x", "0.13x"]),
+        ("Spiral Bass", P::Width, "Stereo Width", "0.10000000000000002", ["0.100", "0.100"]),
+    ];
+    for (name, id, label, typed, texts) in cases {
+        let preset = FACTORY.iter().find(|p| p.name == name).unwrap();
+        let mut h = harness(Fixture::with_values(&preset.values(), true));
+        h.get_by_role_and_label(Role::ComboBox, &format!("Preset: {name}"));
+        assert_eq!(id.desc().format_plain(values(&h).get(id)), texts[0]);
+        type_value(&mut h, label, typed);
+        let now = values(&h).get(id);
+        assert_eq!(now, typed.parse::<f64>().unwrap(), "{name}: the edit is stored as typed");
+        assert_ne!(now, preset.values().get(id));
+        assert_eq!(id.desc().format_plain(now), texts[1]);
+        assert!(h.query_by_label(&format!("Preset: {name}")).is_none(), "the edited patch still carries the name {name}");
+        h.get_by_role_and_label(Role::ComboBox, "Preset: Custom patch");
+    }
 }
 
 #[test]
