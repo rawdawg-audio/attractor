@@ -97,6 +97,8 @@ pub struct EditorUi {
     save_name: String,
     import_path: String,
     confirm_overwrite: bool,
+    /// When the "Overwrite" question was first shown, in the toolkit's time.
+    question_since: Option<f64>,
     /// Folder for user presets (`None`: unavailable).
     pub preset_dir: Option<PathBuf>,
     listing: Vec<(String, PathBuf)>,
@@ -179,18 +181,51 @@ fn neighbour(last: Option<usize>, forward: bool) -> usize {
     }
 }
 
-/// Ends a frame's input after the first event that can press something: a
-/// pointer button, Enter or Space, an assistive tool's action. The events
-/// behind it wait for the next frame, which is asked for at once.
+/// How long the "Overwrite" question is shown before it can be answered, in
+/// seconds: the longest double-click of the systems' usual settings.
+const QUESTION_DELAY: f64 = 0.5;
+
+/// Gives every press a frame of its own: a pointer button, Enter, Space,
+/// Escape or Tab, an assistive tool's action. The events behind it wait for
+/// the next frame, which is asked for at once.
 ///
 /// The window system delivers whatever happened since the last frame, which
-/// can be two clicks, or clicks on two buttons. The editor and the toolkit ask
-/// "was this pressed in this frame", and know neither how often nor in which
-/// order. With one such event per frame every press takes effect, in the order
-/// it was made, on what the one before it left behind.
+/// can be two clicks, or clicks on two buttons, or Escape and a release. The
+/// editor and the toolkit ask "was this pressed in this frame", and know
+/// neither how often nor in which order. With one such event per frame every
+/// press takes effect, in the order it was made.
+///
+/// A pointer is aimed at what is on the screen. If a press had to wait, and an
+/// earlier one has put something else in its place by then (a question, an
+/// open list, what a closed list had covered), it is dropped: it was not meant
+/// for that.
 #[derive(Default)]
 struct OnePressPerFrame {
-    waiting: Vec<egui::Event>,
+    waiting: Vec<(egui::Event, Option<egui::Id>)>,
+}
+
+impl OnePressPerFrame {
+    /// How many of `events` belong to one frame. The arrow keys move the focus
+    /// too, so a press behind them waits; but they do not wait for each other,
+    /// because sliders count them, and a held key must not fill the queue.
+    fn one_frame(events: &[(egui::Event, Option<egui::Id>)]) -> usize {
+        use egui::{Event, Key};
+        let mut arrows = false;
+        for (i, (event, _)) in events.iter().enumerate() {
+            match event {
+                Event::PointerButton { .. }
+                | Event::AccessKitActionRequest(_)
+                | Event::Key { key: Key::Enter | Key::Space | Key::Escape | Key::Tab, pressed: true, .. } => {
+                    // The Space key is followed by its character, which belongs to what has the focus now.
+                    let text = matches!(events.get(i + 1), Some((Event::Text(_), _)));
+                    return if arrows { i } else { i + 1 + usize::from(text) };
+                }
+                Event::Key { key: Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown, pressed: true, .. } => arrows = true,
+                _ => {}
+            }
+        }
+        events.len()
+    }
 }
 
 impl egui::Plugin for OnePressPerFrame {
@@ -198,22 +233,18 @@ impl egui::Plugin for OnePressPerFrame {
         "attractor: one press per frame"
     }
 
-    fn input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
-        let mut events = std::mem::take(&mut self.waiting);
-        events.append(&mut input.events);
-        let presses = |e: &egui::Event| {
-            use egui::{Event, Key};
-            matches!(
-                e,
-                Event::PointerButton { .. }
-                    | Event::AccessKitActionRequest(_)
-                    | Event::Key { key: Key::Enter | Key::Space, pressed: true, .. }
-            )
+    fn input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        let aimed_at = |event: &egui::Event| match event {
+            egui::Event::PointerButton { pos, pressed: true, .. } => widget_at(ctx, *pos).map(|w| w.id),
+            _ => None,
         };
-        if let Some(first) = events.iter().position(presses) {
-            self.waiting = events.split_off(first + 1);
-        }
-        input.events = events;
+        let mut events = std::mem::take(&mut self.waiting);
+        events.extend(input.events.drain(..).map(|e| {
+            let target = aimed_at(&e);
+            (e, target)
+        }));
+        self.waiting = events.split_off(Self::one_frame(&events));
+        input.events = events.into_iter().filter(|(e, target)| aimed_at(e) == *target).map(|(e, _)| e).collect();
     }
 
     fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
@@ -223,8 +254,9 @@ impl egui::Plugin for OnePressPerFrame {
     }
 }
 
-/// The topmost layer that has something at `pos`, as the previous frame
-/// showed it. An open list covers what is below it; a tooltip covers nothing.
+/// The topmost layer that has something at `pos` on the screen, which is the
+/// last complete frame. An open list covers what is below it; a tooltip covers
+/// nothing.
 fn layer_at(ctx: &egui::Context, pos: egui::Pos2) -> Option<egui::LayerId> {
     let layers: Vec<egui::LayerId> = ctx.memory(|m| m.layer_ids().filter(|l| l.order != egui::Order::Tooltip).collect());
     ctx.viewport(|v| {
@@ -233,14 +265,16 @@ fn layer_at(ctx: &egui::Context, pos: egui::Pos2) -> Option<egui::LayerId> {
     })
 }
 
-/// The button a press or a release at `pos` is on: the topmost widget there
-/// that takes clicks, as the previous frame showed it.
-fn button_at(ctx: &egui::Context, pos: egui::Pos2) -> Option<egui::Id> {
+/// The topmost widget at `pos` on the screen that takes clicks or drags.
+fn widget_at(ctx: &egui::Context, pos: egui::Pos2) -> Option<egui::WidgetRect> {
     let layer = layer_at(ctx, pos)?;
-    ctx.viewport(|v| {
-        let here = v.prev_pass.widgets.get_layer(layer).filter(|w| w.interact_rect.contains(pos) && w.sense.senses_click());
-        here.last().filter(|w| w.enabled).map(|w| w.id)
-    })
+    let takes = |w: &&egui::WidgetRect| w.interact_rect.contains(pos) && w.sense.interactive();
+    ctx.viewport(|v| v.prev_pass.widgets.get_layer(layer).filter(takes).last().copied())
+}
+
+/// The button a press or a release at `pos` is on.
+fn button_at(ctx: &egui::Context, pos: egui::Pos2) -> Option<egui::Id> {
+    widget_at(ctx, pos).filter(|w| w.enabled && w.sense.senses_click()).map(|w| w.id)
 }
 
 /// The press (`true`) or release of a pointer button in this frame, and where
@@ -254,6 +288,11 @@ fn pointer_button(ctx: &egui::Context) -> Option<(egui::Pos2, egui::PointerButto
     })
 }
 
+/// Whether Escape was pressed in this frame; then nothing else was.
+fn escape(ctx: &egui::Context) -> bool {
+    ctx.input(|i| i.key_pressed(egui::Key::Escape))
+}
+
 /// `true` when a button is pressed and released on it, or activated with the
 /// keyboard or by an assistive tool.
 ///
@@ -261,6 +300,7 @@ fn pointer_button(ctx: &egui::Context) -> Option<(egui::Pos2, egui::PointerButto
 /// another one: no click if the pointer moved more than a few points or the
 /// press was a long one (then nothing would happen, without a word), but a
 /// click if the release was just outside the button, which takes a press back.
+/// Escape takes back a press that is still held, as it ends a drag.
 fn activated(resp: &egui::Response) -> bool {
     // Sensing the drag too keeps a moving press on this button (and off the scroll area).
     let held = resp.interact(Sense::drag());
@@ -269,7 +309,7 @@ fn activated(resp: &egui::Response) -> bool {
     let frame = ctx.cumulative_frame_nr();
     // Only the previous frame counts: a button that was hidden meanwhile is not pressed any more.
     let was_pressed = ctx.data(|d| d.get_temp::<u64>(key)).is_some_and(|last| frame.saturating_sub(last) <= 1);
-    let (mut pressed, mut acted) = (was_pressed, false);
+    let (mut pressed, mut acted) = (was_pressed && !escape(ctx), false);
     if let Some((pos, egui::PointerButton::Primary, down)) = pointer_button(ctx) {
         let here = held.enabled() && button_at(ctx, pos) == Some(held.id);
         acted = !down && was_pressed && here;
@@ -307,6 +347,7 @@ impl EditorUi {
             save_name: String::new(),
             import_path: String::new(),
             confirm_overwrite: false,
+            question_since: None,
             preset_dir: library::user_preset_dir(),
             listing: Vec::new(),
             meter: Meter::default(),
@@ -623,8 +664,9 @@ impl EditorUi {
     /// The preset chooser: a button and the list it opens. The toolkit's own
     /// combo box opens and closes by the toolkit's clicks, which are not the
     /// editor's (see [`activated`]), so `picker_open` decides here. It changes
-    /// when the button is pressed, when a preset is chosen, when something
-    /// outside the list and its button is pressed, and with Escape.
+    /// with Escape, when the button is pressed, when a preset is chosen, and
+    /// when something outside the list and its button is pressed: here and
+    /// nowhere else, and never two of these in one frame.
     fn preset_list(&mut self, ui: &mut egui::Ui, current: Option<usize>, shown: &str) -> Option<usize> {
         use egui::{class::HasClasses as _, AtomExt as _};
         let arrow = egui::Atom::paint(Vec2::splat(ui.spacing().icon_width), |ui, args| {
@@ -638,6 +680,9 @@ impl EditorUi {
         let button = ui.add(face);
         // The accessible name carries what is selected, so assistive tools (and tests) read it.
         button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, format!("Preset: {shown}")));
+        if escape(ui.ctx()) {
+            self.picker_open = false;
+        }
         if activated(&button) {
             self.picker_open = !self.picker_open;
         }
@@ -648,7 +693,7 @@ impl EditorUi {
             .gap(0.0)
             .width(button.rect.width())
             .close_behavior(egui::PopupCloseBehavior::IgnoreClicks)
-            .open_bool(&mut self.picker_open)
+            .open(self.picker_open)
             .show(|ui| {
                 ui.set_min_width(ui.available_width());
                 egui::ScrollArea::vertical().max_height(460.0).show(ui, |ui| {
@@ -1114,6 +1159,7 @@ impl EditorUi {
         };
         ui.horizontal(|ui| {
             let label = ui.label("Save as");
+            let name = self.save_name.trim().to_owned();
             let edit = ui
                 .add(
                     egui::TextEdit::singleline(&mut self.save_name)
@@ -1122,12 +1168,21 @@ impl EditorUi {
                         .hint_text("preset name"),
                 )
                 .labelled_by(label.id);
-            if edit.changed() {
+            // Spaces at the ends are not part of the name; a held Space key adds some.
+            if self.save_name.trim() != name {
                 self.confirm_overwrite = false;
             }
-            let label = if self.confirm_overwrite { "Overwrite" } else { "Save" };
-            if activated(&ui.button(label)) {
+            let asking = self.confirm_overwrite;
+            let label = if asking { "Overwrite" } else { "Save" };
+            let wait = self.question_too_new(ui.ctx());
+            // An id of its own: what was aimed at "Save" is not an answer.
+            let button = ui.push_id(asking, |ui| ui.add_enabled(!wait, egui::Button::new(label))).inner;
+            if activated(&button) {
                 self.save(port);
+                if self.confirm_overwrite && !asking && button.has_focus() {
+                    // A held key must not answer. The name field is next to the answer, and does nothing on Enter.
+                    edit.request_focus();
+                }
             }
         });
         ui.horizontal(|ui| {
@@ -1143,13 +1198,32 @@ impl EditorUi {
         if listing.is_empty() {
             ui.label(RichText::new("No saved presets yet").color(theme::DIM));
         }
-        ui.horizontal_wrapped(|ui| {
-            for (name, path) in listing {
-                if activated(&ui.button(format!("Load {name}"))) {
-                    self.import(&path, port);
+        // Another list, other buttons: a press aimed at one preset does not go to the one that took its place.
+        ui.push_id(&listing, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for (name, path) in &listing {
+                    if activated(&ui.button(format!("Load {name}"))) {
+                        self.import(path, port);
+                    }
                 }
-            }
+            });
         });
+    }
+
+    /// Whether "Overwrite" has only just appeared. It cannot be pressed for
+    /// [`QUESTION_DELAY`], so that the second click of a double-click on
+    /// "Save", at the same place, is no answer to a question nobody has read.
+    fn question_too_new(&mut self, ctx: &egui::Context) -> bool {
+        if !self.confirm_overwrite {
+            self.question_since = None;
+            return false;
+        }
+        let now = ctx.input(|i| i.time);
+        let left = QUESTION_DELAY - (now - *self.question_since.get_or_insert(now));
+        if left > 0.0 {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
+        }
+        left > 0.0
     }
 
     fn save(&mut self, port: &dyn HostPort) {

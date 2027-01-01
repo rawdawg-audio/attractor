@@ -134,7 +134,7 @@ Every control can be dragged, turned with the mouse wheel, stepped with the arro
 (click the value; units such as `ms`, `s`, `dB`, `x` are understood) and reset to its default with a double click on
 its name. Edits reach the host as ordinary automation gestures, so they can be recorded and undone there.
 A button acts when you release it with the pointer still on it, however long you held it; move off it before
-releasing to change your mind.
+releasing, or press Escape, to change your mind.
 
 The window can be resized; below about 900 pixels of width the scope and meters move to their own row and the
 content scrolls. Without the editor (or on a machine without a working OpenGL driver, where it refuses to open) the
@@ -196,7 +196,8 @@ patch, `--rate` for the sample rate.
 - Preset files end in `.attractorpreset`: the same patch with a name and an optional description. They contain no
   code, samples or paths, and CLAP and VST3, Windows and Ubuntu read the same files. *Save / Load* in the editor
   keeps them in your user folder (`~/.local/share/attractor/presets` on Ubuntu, `%APPDATA%\\Attractor\\Presets` on
-  Windows) and never overwrites a file without asking.
+  Windows) and never overwrites a file without asking: if the name is taken, *Save* becomes *Overwrite*, which can be
+  pressed after half a second, so that a double-click on *Save* only asks.
 - A damaged or foreign file is rejected as a whole and the current patch stays as it was. Nothing is "repaired" by
   guessing.
 - Loading a patch while notes sound does not cut them: held notes keep their model and mode, the other controls

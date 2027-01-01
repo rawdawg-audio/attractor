@@ -172,9 +172,13 @@ Release workflow uses; its CI run 51135165830 likewise not read). Neither has be
   refused, counted two clicks that arrived in one frame as one, and let a cancelled press close the open preset list.
   Now a frame's input ends after the first press (`ui::OnePressPerFrame`), each press and release is judged where it
   happened (`ui::button_at`), and only the editor opens and closes the list (`EditorUi::preset_list`; drawn as before).
-  Tested with fifteen gestures in every way their events can fall into frames. Gates on that branch: 246 tests in 18
-  targets, 0 failed; `at08_editor` and `at10_vst3_abi` also pass as Windows (gnu) executables; the fifteen mutations of
-  the arrows, the buttons and the list KILLED. Not run: the final version in a real host, listening.
+  A third review found that a double-click on "Save" could overwrite the file, and that Escape and a release in one
+  frame acted in no order. Now a press that waited is dropped if something else has taken its target's place,
+  "Overwrite" cannot be pressed for its first half second (`ui::QUESTION_DELAY`), Escape and Tab have their place among
+  the presses, and Escape takes back a press that is held. Tested with fifteen gestures in every way their events can
+  fall into frames, and with every pair of thirteen buttons. Gates on that branch: 252 tests in 18 targets, 0 failed;
+  `at08_editor` and `at10_vst3_abi` also pass as Windows (gnu) executables; the 27 mutations of the arrows, the
+  buttons, the list and the question KILLED. Not run: the final version in a real host, listening.
 * No test fails on this machine. The earlier flake in `at10_vst3_gui` was a test defect (a covered window on the shared
   desktop) and is fixed.
 * The benchmark depends on what else runs on this machine (see acceptance.md, AT-06).
