@@ -11,6 +11,18 @@ finished when this was written and **its result has not been read**. Development
 Intel Core i7-12650H, WSL2 (Linux 5.15.167.4-microsoft-standard-WSL2) on Windows 11, Rust 1.99.0, WSLg display
 (`DISPLAY=:0`, software OpenGL), no sound card, shared with other workloads.
 
+## Meter concurrency test (#30; 2027-01-01)
+
+Local Linux x86-64 verification at base `6740850`: the existing meter test failed 20/20 one-CPU
+runs on the overlap assertion before the change and passed 20/20 after it; unrestricted runs
+passed 5/5 both before and after. The test retains the 400 ms minimum observation window,
+the requirement for over 100 distinct observations and the zero mixed-read assertion, but
+now yields on unchanged or unavailable reads and has a bounded 10 s deadline. Production
+meter code is unchanged. Core unit tests (60/60), workspace formatting and core Clippy
+passed. Commands, environment and checks not run are recorded in
+[docs/verification/meter-concurrency-30.md](docs/verification/meter-concurrency-30.md).
+The existing release gates and their status are unchanged.
+
 ## Reference revisions (read-only, unmodified)
 
 | Repository | Revision |

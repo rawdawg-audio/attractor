@@ -1056,9 +1056,19 @@ mod tests {
         let mut distinct = std::collections::BTreeSet::new();
         let started = std::time::Instant::now();
         let mut last = 0;
-        while started.elapsed() < std::time::Duration::from_millis(400) {
-            let Some((m, seq)) = meter.take() else { continue };
+        // Keep the original observation window, but allow enough time for
+        // both threads to be scheduled when they share a CPU.
+        loop {
+            let elapsed = started.elapsed();
+            if elapsed >= std::time::Duration::from_secs(10) || (elapsed >= std::time::Duration::from_millis(400) && distinct.len() > 100) {
+                break;
+            }
+            let Some((m, seq)) = meter.take() else {
+                std::thread::yield_now();
+                continue;
+            };
             if seq == last {
+                std::thread::yield_now();
                 continue;
             }
             last = seq;
