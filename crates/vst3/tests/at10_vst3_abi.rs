@@ -1113,6 +1113,41 @@ fn state_is_the_core_document_in_both_streams_and_rejections_change_nothing() {
     }
 }
 
+/// A factory preset chosen in the editor reaches the processor as normalized
+/// values. After a save and a reload it is still shown under its name.
+#[test]
+fn a_factory_preset_keeps_its_name_when_the_session_is_reopened() {
+    let module = load_module();
+    for (i, preset) in at_core::presets::FACTORY.iter().enumerate() {
+        let p = instantiate(&module);
+        assert_eq!(activate(&p, FS, 256), kResultOk);
+        let mut input = BlockInput::default();
+        for d in DESCRIPTORS.iter().filter(|d| preset.values().get(d.id) != d.default) {
+            input.points.push((d.id.id(), 0, d.to_normalized(preset.values().get(d.id))));
+        }
+        let mut out = Stereo::silence(256);
+        assert_eq!(process_block(&p.processor, &input, &mut out.l, &mut out.r).0, kResultOk);
+        let document = component_state(&p);
+        deactivate(&p);
+
+        let reopened = instantiate(&module);
+        for to_controller in [false, true] {
+            let (_keep, s) = stream(&document);
+            // SAFETY: valid stream for the call.
+            let result = unsafe {
+                if to_controller {
+                    reopened.controller.setComponentState(s.as_ptr())
+                } else {
+                    reopened.component.setState(s.as_ptr())
+                }
+            };
+            assert_eq!(result, kResultOk);
+        }
+        assert_eq!(at_editor::ui::matching_factory(&saved(&reopened)), Some(i), "{}: the processor's patch", preset.name);
+        assert_eq!(at_editor::ui::matching_factory(&controller_values(&reopened)), Some(i), "{}: the controller's patch", preset.name);
+    }
+}
+
 #[test]
 fn a_controller_without_a_processor_is_a_complete_parameter_store() {
     let module = load_module();
