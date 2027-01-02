@@ -197,7 +197,8 @@ patch, `--rate` for the sample rate.
   code, samples or paths, and CLAP and VST3, Windows and Ubuntu read the same files. *Save / Load* in the editor
   keeps them in your user folder (`~/.local/share/attractor/presets` on Ubuntu, `%APPDATA%\\Attractor\\Presets` on
   Windows) and never overwrites a file without asking: if the name is taken, *Save* becomes *Overwrite*, which can be
-  pressed after half a second, so that a double-click on *Save* only asks.
+  pressed after half a second, so that a double-click on *Save* only asks. The question is about the sound you were
+  saving: choosing another preset, or the host restoring a session, withdraws it.
 - A damaged or foreign file is rejected as a whole and the current patch stays as it was. Nothing is "repaired" by
   guessing.
 - Loading a patch while notes sound does not cut them: held notes keep their model and mode, the other controls

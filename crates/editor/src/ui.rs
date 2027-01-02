@@ -564,9 +564,17 @@ impl EditorUi {
                 self.suppressed = Some(id);
             }
             self.editing = None;
+            self.withdraw_overwrite();
             self.status = "The host restored a state".into();
         }
         self.seen_restores = Some(now);
+    }
+
+    /// A pending "Overwrite" question belongs to the sound it was asked
+    /// about. When that sound is replaced as a whole, the next press of the
+    /// button must ask again, not put another sound into the file.
+    fn withdraw_overwrite(&mut self) {
+        self.confirm_overwrite = false;
     }
 
     /// One complete gesture: begin, value, end. `false` (and a status
@@ -591,6 +599,7 @@ impl EditorUi {
     /// `loaded` if every change was taken, otherwise that the patch was
     /// not (or only partly) applied. Returns whether every change was taken.
     fn apply_patch(&mut self, port: &dyn HostPort, values: &ParamValues, loaded: String) -> bool {
+        self.withdraw_overwrite();
         let mut refused = 0;
         for d in DESCRIPTORS.iter() {
             if port.param(d.id) != values.get(d.id) && !self.set_once(port, d.id, values.get(d.id)) {
@@ -1345,8 +1354,6 @@ impl EditorUi {
         match library::load(path) {
             Ok(preset) => {
                 self.apply_patch(port, &preset.params, format!("Loaded {}", preset.name));
-                // A pending "Overwrite" question belonged to the sound that was just replaced.
-                self.confirm_overwrite = false;
             }
             Err(e) => self.status = format!("{}: {e}", path.display()),
         }
