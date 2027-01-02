@@ -38,17 +38,32 @@ impl std::fmt::Display for LibraryError {
 
 impl std::error::Error for LibraryError {}
 
+/// Accepts a directory only when it is non-empty and absolute.
+fn absolute_dir(value: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    value.filter(|v| !v.is_empty()).map(PathBuf::from).filter(|p| p.is_absolute())
+}
+
+fn preset_dir_from(
+    xdg_data_home: Option<std::ffi::OsString>,
+    home: Option<std::ffi::OsString>,
+    appdata: Option<std::ffi::OsString>,
+) -> Option<PathBuf> {
+    if cfg!(windows) {
+        absolute_dir(appdata).map(|p| p.join("Attractor").join("Presets"))
+    } else if let Some(x) = absolute_dir(xdg_data_home) {
+        Some(x.join("attractor").join("presets"))
+    } else {
+        absolute_dir(home).map(|h| h.join(".local/share/attractor/presets"))
+    }
+}
+
 /// Per-user preset folder: `%APPDATA%\Attractor\Presets` on Windows,
 /// `$XDG_DATA_HOME/attractor/presets` (default
-/// `~/.local/share/attractor/presets`) elsewhere.
+/// `~/.local/share/attractor/presets`) elsewhere. Relative or empty
+/// environment paths are ignored, as the XDG Base Directory specification
+/// requires.
 pub fn user_preset_dir() -> Option<PathBuf> {
-    if cfg!(windows) {
-        std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("Attractor").join("Presets"))
-    } else if let Some(x) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
-        Some(PathBuf::from(x).join("attractor").join("presets"))
-    } else {
-        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share/attractor/presets"))
-    }
+    preset_dir_from(std::env::var_os("XDG_DATA_HOME"), std::env::var_os("HOME"), std::env::var_os("APPDATA"))
 }
 
 /// Turns a preset name into a safe file stem (letters, digits, space, `-`,
@@ -143,6 +158,32 @@ mod tests {
 
     fn preset(name: &str) -> Preset {
         Preset { name: name.into(), description: String::new(), params: ParamValues::default() }
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn relative_or_empty_environment_dirs_are_ignored() {
+        use std::ffi::OsString;
+        let value = |s: &str| Some(OsString::from(s));
+        let fallback = Some(PathBuf::from("/home/me/.local/share/attractor/presets"));
+        assert_eq!(preset_dir_from(value("relative/data"), value("/home/me"), None), fallback);
+        assert_eq!(preset_dir_from(Some(OsString::new()), value("/home/me"), None), fallback);
+        assert_eq!(preset_dir_from(value("/data"), value("/home/me"), None), Some(PathBuf::from("/data/attractor/presets")));
+        assert_eq!(preset_dir_from(value("relative/data"), value("relative/home"), None), None);
+        assert_eq!(preset_dir_from(value("relative/data"), Some(OsString::new()), None), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn relative_or_empty_appdata_is_ignored() {
+        use std::ffi::OsString;
+        let value = |s: &str| Some(OsString::from(s));
+        assert_eq!(preset_dir_from(None, None, value("relative\\data")), None);
+        assert_eq!(preset_dir_from(None, None, Some(OsString::new())), None);
+        assert_eq!(
+            preset_dir_from(None, None, value("C:\\Users\\me\\AppData\\Roaming")),
+            Some(PathBuf::from("C:\\Users\\me\\AppData\\Roaming\\Attractor\\Presets"))
+        );
     }
 
     #[test]
