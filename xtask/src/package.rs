@@ -246,6 +246,8 @@ fn copy_tree(from: &Path, to: &Path) -> Res<()> {
 
 /// Copies a verified package into per-user plugin folders (or the folders
 /// given). Refuses to replace an installed plugin unless `--force` is given.
+/// Either both plugins are installed, or the ones that were there still are:
+/// see [`replace_all`].
 pub fn install(args: &Args) -> Res<()> {
     let from = PathBuf::from(args.get("--from").ok_or("--from <package directory> is required")?);
     let plat = platform(None)?;
@@ -272,13 +274,80 @@ pub fn install(args: &Args) -> Res<()> {
             return Err(format!("{} already exists; nothing was installed (pass --force to replace it)", existing.display()).into());
         }
     }
-    for existing in [&clap_to, &vst3_to] {
-        remove_existing(existing)?;
+    for leftover in replace_all(&[(from.join(CLAP_NAME), clap_to.clone()), (from.join(VST3_NAME), vst3_to.clone())])? {
+        println!("note: {leftover}; it is the replaced version and can be deleted");
     }
-    copy_tree(&from.join(CLAP_NAME), &clap_to)?;
-    copy_tree(&from.join(VST3_NAME), &vst3_to)?;
     println!("installed CLAP to {}", clap_to.display());
     println!("installed VST3 to {}", vst3_to.display());
+    Ok(())
+}
+
+/// Where a new plugin is prepared, and where the one it replaces waits, next
+/// to `to` so that moving is a rename. No host takes these names for plugins.
+fn beside(to: &Path, suffix: &str) -> PathBuf {
+    let name = to.file_name().unwrap_or_default().to_string_lossy();
+    to.with_file_name(format!(".{name}.{suffix}"))
+}
+
+/// Puts a copy of every source at its destination, or changes nothing: all
+/// copies are complete before an installed plugin is touched, the installed
+/// ones are moved aside rather than deleted, and if a step fails they are
+/// moved back. Returns a message for every replaced version that could not
+/// be deleted at the end (on Windows, while a host has it loaded).
+///
+/// A run that was killed half way leaves its files under the names of
+/// [`beside`]; the next run cleans them up.
+fn replace_all(items: &[(PathBuf, PathBuf)]) -> Res<Vec<String>> {
+    let discard_copies = || {
+        for (_, to) in items {
+            let _ = remove_existing(&beside(to, "new"));
+        }
+    };
+    for (from, to) in items {
+        let copy = beside(to, "new");
+        if let Err(e) = remove_existing(&copy).and_then(|()| copy_tree(from, &copy)) {
+            discard_copies();
+            return Err(format!("could not write to the folder of {}: {e}; nothing was installed or removed", to.display()).into());
+        }
+    }
+    for (done, (_, to)) in items.iter().enumerate() {
+        if let Err(e) = swap_in(to) {
+            let mut message = format!("could not replace {}: {e}", to.display());
+            // The one that failed may have been moved aside already.
+            for (i, (_, to)) in items[..=done].iter().enumerate().rev() {
+                if let Err(e) = put_back(to, i < done) {
+                    let _ = write!(message, "; {e}");
+                }
+            }
+            discard_copies();
+            return Err(message.into());
+        }
+    }
+    Ok(items.iter().filter_map(|(_, to)| remove_existing(&beside(to, "old")).err()).map(|e| e.to_string()).collect())
+}
+
+/// Moves the installed plugin aside and the prepared copy into its place.
+fn swap_in(to: &Path) -> Res<()> {
+    let old = beside(to, "old");
+    if present(to) {
+        // Left by an earlier run; `to` is newer.
+        remove_existing(&old)?;
+        std::fs::rename(to, &old)?;
+    }
+    std::fs::rename(beside(to, "new"), to)?;
+    Ok(())
+}
+
+/// Undoes [`swap_in`], as far as it got. `replaced`: `to` holds the new copy.
+fn put_back(to: &Path, replaced: bool) -> Res<()> {
+    if replaced {
+        remove_existing(to)?;
+    }
+    let old = beside(to, "old");
+    if !present(to) && present(&old) {
+        std::fs::rename(&old, to)
+            .map_err(|e| format!("could not move the previous version back from {} to {}: {e}", old.display(), to.display()))?;
+    }
     Ok(())
 }
 
@@ -413,6 +482,129 @@ mod tests {
         assert!(install(&Args(vec![])).is_err(), "--from is required");
         std::fs::remove_dir_all(&pkg).unwrap();
         std::fs::remove_dir_all(&dest).unwrap();
+    }
+
+    /// Names in a folder, sorted.
+    fn names_in(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> =
+            std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        names
+    }
+
+    /// An installed pair of plugins with contents of its own, and `install --force` over it.
+    struct Installed {
+        pkg: PathBuf,
+        dest: PathBuf,
+    }
+
+    impl Installed {
+        fn new(tag: &str) -> Self {
+            let this = Self { pkg: temp(&format!("{tag}-src")), dest: temp(&format!("{tag}-dst")) };
+            fake_package(&this.pkg, &platform(None).unwrap());
+            std::fs::create_dir_all(this.clap()).unwrap();
+            std::fs::create_dir_all(this.vst3().join(VST3_NAME).join("Contents")).unwrap();
+            std::fs::write(this.clap().join(CLAP_NAME), "old CLAP").unwrap();
+            std::fs::write(this.vst3().join(VST3_NAME).join("Contents").join("old.txt"), "old VST3").unwrap();
+            this
+        }
+        fn clap(&self) -> PathBuf {
+            self.dest.join("clap")
+        }
+        fn vst3(&self) -> PathBuf {
+            self.dest.join("vst3")
+        }
+        fn force_into(&self, vst3_dir: &Path) -> Res<()> {
+            let s = |p: &Path| p.to_string_lossy().into_owned();
+            let argv = ["--from", &s(&self.pkg), "--clap-dir", &s(&self.clap()), "--vst3-dir", &s(vst3_dir), "--force"];
+            install(&Args(argv.iter().map(|a| a.to_string()).collect()))
+        }
+        fn assert_old_clap(&self) {
+            assert_eq!(names_in(&self.clap()), [CLAP_NAME], "the plugin and nothing else");
+            assert_eq!(std::fs::read_to_string(self.clap().join(CLAP_NAME)).unwrap(), "old CLAP");
+        }
+        fn assert_old_vst3(&self) {
+            let contents = self.vst3().join(VST3_NAME).join("Contents");
+            assert_eq!(names_in(&contents), ["old.txt"]);
+            assert_eq!(std::fs::read_to_string(contents.join("old.txt")).unwrap(), "old VST3");
+        }
+        fn assert_new_and_nothing_else(&self) {
+            assert_eq!(names_in(&self.clap()), [CLAP_NAME]);
+            assert_eq!(names_in(&self.vst3()), [VST3_NAME]);
+            assert_eq!(std::fs::read_to_string(self.clap().join(CLAP_NAME)).unwrap(), format!("contents of {CLAP_NAME}"));
+            let contents = self.vst3().join(VST3_NAME).join("Contents");
+            assert!(!contents.join("old.txt").exists(), "the old bundle is replaced, not merged into");
+            let plat = platform(None).unwrap();
+            assert!(contents.join(plat.vst3_arch).join(plat.vst3_binary).is_file());
+        }
+        fn remove(self) {
+            std::fs::remove_dir_all(&self.pkg).unwrap();
+            std::fs::remove_dir_all(&self.dest).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_forced_install_that_cannot_write_one_folder_leaves_the_installed_plugins() {
+        let i = Installed::new("no-folder");
+        // Not a folder: the VST3 copy cannot be written.
+        let blocked = i.dest.join("a-file");
+        std::fs::write(&blocked, "").unwrap();
+        let err = i.force_into(&blocked).unwrap_err().to_string();
+        assert!(err.contains("nothing was installed or removed"), "{err}");
+        i.assert_old_clap();
+        i.assert_old_vst3();
+        // With both folders writable it replaces both and leaves nothing behind.
+        i.force_into(&i.vst3()).unwrap();
+        i.assert_new_and_nothing_else();
+        i.remove();
+    }
+
+    #[test]
+    fn an_install_cleans_up_after_one_that_was_killed() {
+        let i = Installed::new("killed");
+        // Killed while the VST3 bundle was moved aside, and after a copy was begun.
+        std::fs::rename(i.vst3().join(VST3_NAME), beside(&i.vst3().join(VST3_NAME), "old")).unwrap();
+        std::fs::write(beside(&i.clap().join(CLAP_NAME), "new"), "half a cop").unwrap();
+        std::fs::write(beside(&i.clap().join(CLAP_NAME), "old"), "older CLAP").unwrap();
+        i.force_into(&i.vst3()).unwrap();
+        i.assert_new_and_nothing_else();
+        i.remove();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_forced_install_that_fails_half_way_puts_the_installed_plugins_back() {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &Path, m: u32| std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+        let i = Installed::new("half-way");
+        // A folder that may not be written to.
+        mode(&i.vst3(), 0o555);
+        if std::fs::write(i.vst3().join("probe"), "").is_ok() {
+            println!("NOT RUN: this account ignores file permissions (root)");
+            mode(&i.vst3(), 0o755);
+            i.remove();
+            return;
+        }
+        i.force_into(&i.vst3()).unwrap_err();
+        mode(&i.vst3(), 0o755);
+        i.assert_old_clap();
+        i.assert_old_vst3();
+        assert_eq!(names_in(&i.vst3()), [VST3_NAME]);
+
+        // The CLAP plugin has been replaced by the time the VST3 bundle turns
+        // out not to be replaceable: an old version that cannot be deleted is
+        // in the way.
+        let stuck = beside(&i.vst3().join(VST3_NAME), "old");
+        std::fs::create_dir_all(&stuck).unwrap();
+        std::fs::write(stuck.join("loaded"), "").unwrap();
+        mode(&stuck, 0o555);
+        let err = i.force_into(&i.vst3()).unwrap_err().to_string();
+        mode(&stuck, 0o755);
+        assert!(err.contains("could not replace") && err.contains(VST3_NAME), "{err}");
+        i.assert_old_clap();
+        i.assert_old_vst3();
+        assert!(!beside(&i.vst3().join(VST3_NAME), "new").exists(), "the unused copy is removed");
+        i.remove();
     }
 
     #[cfg(unix)]
