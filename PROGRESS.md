@@ -175,10 +175,15 @@ Release workflow uses; its CI run 51135165830 likewise not read). Neither has be
   A third review found that a double-click on "Save" could overwrite the file, and that Escape and a release in one
   frame acted in no order. Now a press that waited is dropped if something else has taken its target's place,
   "Overwrite" cannot be pressed for its first half second (`ui::QUESTION_DELAY`), Escape and Tab have their place among
-  the presses, and Escape takes back a press that is held. Tested with fifteen gestures in every way their events can
-  fall into frames, and with every pair of thirteen buttons. Gates on that branch: 252 tests in 18 targets, 0 failed;
-  `at08_editor` and `at10_vst3_abi` also pass as Windows (gnu) executables; the 27 mutations of the arrows, the
-  buttons, the list and the question KILLED. Not run: the final version in a real host, listening.
+  the presses, and Escape takes back a press that is held. A fourth review found that a click made on the disabled
+  "Overwrite" could overwrite when it was handled later, and that two arrow keys in one frame moved the focus once. Now
+  a press that waited must also have been on an enabled target, "Overwrite" stays disabled while earlier presses wait,
+  and every key waits until the focus is where the key before it has sent it; repeats of an arrow key that steps a
+  slider still count in one frame. Tested with fifteen gestures in every way their events can fall into frames, with
+  every pair of thirteen buttons, and with every pair of six focus keys from four controls. Gates on that branch:
+  254 tests in 18 targets, 0 failed; `at08_editor` and `at10_vst3_abi` also pass as Windows (gnu) executables; the
+  33 mutations of the arrows, the buttons, the keys, the list and the question KILLED. Not run: the final version in a
+  real host, listening.
 * No test fails on this machine. The earlier flake in `at10_vst3_gui` was a test defect (a covered window on the shared
   desktop) and is fixed.
 * The benchmark depends on what else runs on this machine (see acceptance.md, AT-06).

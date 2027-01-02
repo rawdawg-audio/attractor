@@ -22,7 +22,8 @@ use at_editor::ui::{matching_factory, ENVELOPE, FLOW, INFLUENCE_IN_ORBIT, LEVEL,
 use at_editor::views::{self, Plane};
 use at_editor::{EditorUi, HostPort, LoopbackPort, PortEvent};
 use egui::accesskit::Role;
-use egui_kittest::kittest::Queryable;
+
+use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -1239,6 +1240,82 @@ fn a_key_that_moves_the_focus_acts_before_the_next_press() {
     assert!(ends[6].1 .1, "the left arrow key went from Panic to Save / Load: {:?}", ends[6]);
 }
 
+/// Keys that move the focus, and then a key that acts on what has it: the same
+/// whether they come one by one, in consecutive frames or all in one frame.
+/// On a slider the arrows along it step it, and the others move on.
+#[test]
+fn every_arrow_key_moves_the_focus_before_the_next_key_acts() {
+    use egui::{Key, Modifiers};
+    let pressed = |key, modifiers| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
+    let moves = [
+        ("Left", pressed(Key::ArrowLeft, Modifiers::NONE)),
+        ("Right", pressed(Key::ArrowRight, Modifiers::NONE)),
+        ("Up", pressed(Key::ArrowUp, Modifiers::NONE)),
+        ("Down", pressed(Key::ArrowDown, Modifiers::NONE)),
+        ("Tab", pressed(Key::Tab, Modifiers::NONE)),
+        ("Shift+Tab", pressed(Key::Tab, Modifiers::SHIFT)),
+    ];
+    let play = |start: &str, events: &[egui::Event], together: bool, idle: usize| {
+        let mut h = harness(Fixture::with_values(&FACTORY[5].values(), true));
+        if start == "Dynamics" {
+            h.get_by_role_and_label(Role::Slider, start).focus();
+        } else {
+            h.query_by_label(start).unwrap_or_else(|| h.get_by_label_contains(start)).focus();
+        }
+        settle(&mut h);
+        if together {
+            frame(&mut h, events);
+        } else {
+            for e in events {
+                frame(&mut h, std::slice::from_ref(e));
+                h.run_steps(idle);
+            }
+        }
+        h.run_steps(18);
+        // Several steps of a slider may be one edit or several; the sums differ in the last digits.
+        let rounded = values(&h).0.map(|v| format!("{v:.6}"));
+        let fields = h.query_all_by_role(Role::TextInput).count();
+        let focused = h.ctx.memory(|m| m.focused());
+        let shown = (h.query_by_label("Alien Reed").is_some(), h.query_by_label("Preset files").is_some(), h.state().ui.plane(), fields);
+        (rounded, focused, shown, h.state().port.panics.load(Ordering::Acquire))
+    };
+    std::thread::scope(|s| {
+        // "Seed value" is the last control: Tab goes from there to the first.
+        for start in ["Panic", "<", "Dynamics", "Seed value"] {
+            for first in &moves {
+                let (moves, play) = (&moves, &play);
+                s.spawn(move || {
+                    for second in moves {
+                        let events = [vec![first.1.clone(), second.1.clone()], key_press(Key::Space)].concat();
+                        let what = format!("{start}: {}, {}, Space", first.0, second.0);
+                        let apart = play(start, &events, false, 4);
+                        assert_eq!(play(start, &events, false, 0), apart, "{what}: consecutive frames");
+                        assert_eq!(play(start, &events, true, 0), apart, "{what}: one frame");
+                    }
+                });
+            }
+        }
+    });
+
+    // The reviewed case by name: from Panic over "Save / Load" to ">".
+    let mut h = harness(Fixture::with_values(&FACTORY[5].values(), true));
+    h.get_by_label("Panic").focus();
+    settle(&mut h);
+    frame(&mut h, &[key_press(Key::ArrowLeft), key_press(Key::ArrowLeft), key_press(Key::Space)].concat());
+    settle(&mut h);
+    assert_eq!(values(&h), FACTORY[6].values(), "the next preset");
+    assert!(h.query_by_label("Preset files").is_none(), "Save / Load was only passed");
+
+    // Steps of a slider stay together: a held key is one edit per frame, however many repeats came.
+    h.get_by_role_and_label(Role::Slider, "Dynamics").focus();
+    settle(&mut h);
+    h.state().port.take_events();
+    frame(&mut h, &vec![key_press(Key::ArrowRight); 5].concat());
+    assert_eq!(sets(&h.state().port.take_events()), [P::Dynamics], "all five in this frame");
+    settle(&mut h);
+    assert!(h.state().port.take_events().is_empty(), "and nothing left over");
+}
+
 /// A press goes to what was on the screen when it was made. What an earlier
 /// press of the same moment put in its place, or uncovered, does not get it.
 #[test]
@@ -2175,6 +2252,16 @@ fn only_a_press_made_after_the_question_overwrites_a_preset() {
     frame(&mut h, &[primary(at, false)]);
     asked(&mut h, "pressed before the question, released after it");
     withdraw(&mut h);
+    // Pressed on "Save", which the keyboard turns into the question before the release.
+    frame(&mut h, &click(at)[..2]);
+    h.get_by_label("Save").focus();
+    settle(&mut h);
+    frame(&mut h, &key_press(egui::Key::Enter));
+    settle(&mut h);
+    assert!(h.query_by_label("Overwrite").is_some(), "the key asked");
+    frame(&mut h, &[primary(at, false)]);
+    asked(&mut h, "pressed on Save, released on Overwrite");
+    withdraw(&mut h);
     // The keyboard: pressed twice at once, and held down. (X11 repeats a held key as releases and presses.)
     for key in [egui::Key::Enter, egui::Key::Space] {
         for pause in [0, 12] {
@@ -2210,6 +2297,60 @@ fn only_a_press_made_after_the_question_overwrites_a_preset() {
     }
     assert_eq!(Preset::from_bytes(&std::fs::read(&file).unwrap()).unwrap().params.model(), Model::Lorenz);
     std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+}
+
+/// "Overwrite" cannot be pressed for its first half second. Whatever was
+/// pressed while it was shown like that is no answer, also if it is handled
+/// later, when the button can be pressed.
+#[test]
+fn a_press_on_a_button_that_was_disabled_is_not_an_answer_later() {
+    use egui::Key;
+    let (tap, one) = (|key| key_press(key), |at| click(at).to_vec());
+    let assistive = |h: &Harness<'_, Fixture>| {
+        let (target_node, target_tree) = h.get_by_label("Overwrite").accesskit_node().locate();
+        let action = egui::accesskit::Action::Click;
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest { action, target_tree, target_node, data: None })]
+    };
+    std::thread::scope(|s| {
+        for case in 0..6 {
+            s.spawn(move || {
+                let (mut early, mut answered) = (0, 0);
+                for idle in 0..14 {
+                    let (mut h, file, at) = about_to_overwrite(&format!("disabled-{case}"));
+                    let old = std::fs::read(&file).unwrap();
+                    frame(&mut h, &one(at));
+                    h.run_steps(2 + idle);
+                    h.get_by_role_and_label(Role::TextInput, "Save as").focus();
+                    h.step();
+                    let (what, events) = match case {
+                        0 => ("Escape, then a click", [tap(Key::Escape), one(at)].concat()),
+                        1 => ("four clicks", vec![one(at); 4].concat()),
+                        2 => ("Tab, Enter", [tap(Key::Tab), tap(Key::Enter)].concat()),
+                        3 => ("Space, Tab, Enter", [tap(Key::Space), tap(Key::Tab), tap(Key::Enter)].concat()),
+                        4 => ("an assistive tool", assistive(&h)),
+                        _ => ("Escape, then an assistive tool", [tap(Key::Escape), assistive(&h)].concat()),
+                    };
+                    let shown_disabled = h.get_by_label("Overwrite").accesskit_node().is_disabled();
+                    frame(&mut h, &events);
+                    settle(&mut h);
+                    let changed = std::fs::read(&file).unwrap() != old;
+                    assert_eq!(changed, !shown_disabled, "{what}, {idle} idle frames after the question");
+                    if shown_disabled {
+                        early += 1;
+                        // The question still stands, and can be answered now.
+                        let at = h.get_by_label("Overwrite").rect().center();
+                        frame(&mut h, &one(at));
+                        settle(&mut h);
+                        assert_ne!(std::fs::read(&file).unwrap(), old, "{what}, then a press of its own");
+                    } else {
+                        answered += 1;
+                    }
+                    std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+                }
+                assert!(early > 3 && answered > 2, "both sides of the half second: {early}, {answered}");
+            });
+        }
+    });
 }
 
 /// The buttons of the saved presets move when a file is added. A click that

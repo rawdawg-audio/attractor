@@ -99,6 +99,8 @@ pub struct EditorUi {
     confirm_overwrite: bool,
     /// When the "Overwrite" question was first shown, in the toolkit's time.
     question_since: Option<f64>,
+    /// Whether the question can be answered, see [`EditorUi::question_too_new`].
+    question_open: bool,
     /// Folder for user presets (`None`: unavailable).
     pub preset_dir: Option<PathBuf>,
     listing: Vec<(String, PathBuf)>,
@@ -198,33 +200,90 @@ const QUESTION_DELAY: f64 = 0.5;
 /// A pointer is aimed at what is on the screen. If a press had to wait, and an
 /// earlier one has put something else in its place by then (a question, an
 /// open list, what a closed list had covered), it is dropped: it was not meant
-/// for that.
+/// for that. The same if its target was shown, but could not be pressed yet.
+///
+/// A key acts on what has the focus, so it waits until the focus is where the
+/// key before it has sent it. An arrow key that moves the focus has a frame of
+/// its own too. Repeats of one that steps a slider or moves a text cursor stay
+/// together: these widgets count them, and a held key must not fill the queue
+/// when frames are slow.
 #[derive(Default)]
 struct OnePressPerFrame {
-    waiting: Vec<(egui::Event, Option<egui::Id>)>,
+    /// The events that wait, and what each was aimed at when it arrived.
+    waiting: Vec<(egui::Event, Option<Target>)>,
+    /// The sliders drawn so far.
+    sliders: std::collections::HashSet<egui::Id>,
+    /// What had the focus at the start of the last frame.
+    focus: Option<egui::Id>,
+    /// Whether the last frame had a Tab.
+    tabbed: bool,
+}
+
+/// The widget an event is aimed at, and whether it was enabled.
+type Target = (egui::Id, bool);
+
+/// What a key press does to the frame it is in.
+#[derive(Clone, Copy, PartialEq)]
+enum KeyPress {
+    /// It acts, or moves the focus: nothing behind it belongs to this frame.
+    Ends,
+    /// The widget with the focus counts it, or nothing has the focus.
+    Counted,
+    /// The focus is still on its way, or the widget that got it has not claimed its arrow keys yet.
+    TooEarly,
+    /// Nothing that matters here.
+    Passes,
 }
 
 impl OnePressPerFrame {
-    /// How many of `events` belong to one frame. The arrow keys move the focus
-    /// too, so a press behind them waits; but they do not wait for each other,
-    /// because sliders count them, and a held key must not fill the queue.
-    fn one_frame(events: &[(egui::Event, Option<egui::Id>)]) -> usize {
-        use egui::{Event, Key};
-        let mut arrows = false;
+    /// How many of `events` belong to one frame.
+    fn one_frame(events: &[(egui::Event, Option<Target>)], key_press: impl Fn(egui::Key) -> KeyPress) -> usize {
+        use egui::Event;
+        let mut counted = None;
         for (i, (event, _)) in events.iter().enumerate() {
-            match event {
-                Event::PointerButton { .. }
-                | Event::AccessKitActionRequest(_)
-                | Event::Key { key: Key::Enter | Key::Space | Key::Escape | Key::Tab, pressed: true, .. } => {
+            let press = match event {
+                Event::PointerButton { .. } | Event::AccessKitActionRequest(_) => KeyPress::Ends,
+                Event::Key { key, pressed: true, .. } => key_press(*key),
+                _ => KeyPress::Passes,
+            };
+            match (press, event) {
+                (KeyPress::TooEarly, _) => return i,
+                (KeyPress::Ends, _) if counted.is_some() => return i,
+                (KeyPress::Ends, _) => {
                     // The Space key is followed by its character, which belongs to what has the focus now.
                     let text = matches!(events.get(i + 1), Some((Event::Text(_), _)));
-                    return if arrows { i } else { i + 1 + usize::from(text) };
+                    return i + 1 + usize::from(text);
                 }
-                Event::Key { key: Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown, pressed: true, .. } => arrows = true,
+                // There and back is not nothing: a slider rounds every step.
+                (KeyPress::Counted, Event::Key { key, .. }) if *counted.get_or_insert(*key) != *key => return i,
                 _ => {}
             }
         }
         events.len()
+    }
+
+    /// What `key` does in the next frame, with the focus at `focus`.
+    fn key_press(&self, key: egui::Key, focus: Option<egui::Id>, text: bool) -> KeyPress {
+        use egui::Key;
+        // Backwards, and from the last widget to the first, a Tab takes the toolkit one more frame.
+        let on_its_way = self.tabbed && (focus == self.focus || focus.is_none());
+        let sideways = matches!(key, Key::ArrowLeft | Key::ArrowRight);
+        match key {
+            Key::Escape => KeyPress::Ends,
+            Key::Enter | Key::Space | Key::Tab if on_its_way => KeyPress::TooEarly,
+            Key::Enter | Key::Space | Key::Tab => KeyPress::Ends,
+            Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown => {
+                let slider = focus.is_some_and(|id| self.sliders.contains(&id));
+                if on_its_way || focus != self.focus {
+                    KeyPress::TooEarly
+                } else if focus.is_none() || text || (slider && sideways) {
+                    KeyPress::Counted
+                } else {
+                    KeyPress::Ends
+                }
+            }
+            _ => KeyPress::Passes,
+        }
     }
 }
 
@@ -234,17 +293,26 @@ impl egui::Plugin for OnePressPerFrame {
     }
 
     fn input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
-        let aimed_at = |event: &egui::Event| match event {
-            egui::Event::PointerButton { pos, pressed: true, .. } => widget_at(ctx, *pos).map(|w| w.id),
-            _ => None,
-        };
         let mut events = std::mem::take(&mut self.waiting);
         events.extend(input.events.drain(..).map(|e| {
-            let target = aimed_at(&e);
+            let target = aimed_at(ctx, &e);
             (e, target)
         }));
-        self.waiting = events.split_off(Self::one_frame(&events));
-        input.events = events.into_iter().filter(|(e, target)| aimed_at(e) == *target).map(|(e, _)| e).collect();
+
+        let (focus, text) = (ctx.memory(|m| m.focused()), ctx.text_edit_focused());
+        let here = Self::one_frame(&events, |key| self.key_press(key, focus, text));
+        self.waiting = events.split_off(here);
+        self.focus = focus;
+        self.tabbed = events.iter().any(|(e, _)| matches!(e, egui::Event::Key { key: egui::Key::Tab, pressed: true, .. }));
+
+        let meant = |e: &egui::Event, target: Option<Target>| match e {
+            // An assistive tool names its target, so only what that was like matters.
+            egui::Event::AccessKitActionRequest(r) if r.action == egui::accesskit::Action::Click => {
+                target.is_none_or(|(_, enabled)| enabled)
+            }
+            _ => aimed_at(ctx, e) == target,
+        };
+        input.events = events.into_iter().filter(|(e, target)| meant(e, *target)).map(|(e, _)| e).collect();
     }
 
     fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
@@ -252,6 +320,19 @@ impl egui::Plugin for OnePressPerFrame {
             ui.ctx().request_repaint();
         }
     }
+}
+
+/// The widget on the screen that `event` is aimed at, if it is a press.
+fn aimed_at(ctx: &egui::Context, event: &egui::Event) -> Option<Target> {
+    let widget = match event {
+        egui::Event::PointerButton { pos, pressed: true, .. } => widget_at(ctx, *pos),
+        egui::Event::AccessKitActionRequest(r) if r.action == egui::accesskit::Action::Click => ctx.viewport(|v| {
+            let mut widgets = v.prev_pass.widgets.layers().flat_map(|(_, widgets)| widgets);
+            widgets.find(|w| w.id.accesskit_id() == r.target_node).copied()
+        }),
+        _ => None,
+    };
+    widget.map(|w| (w.id, w.enabled))
 }
 
 /// The topmost layer that has something at `pos` on the screen, which is the
@@ -348,6 +429,7 @@ impl EditorUi {
             import_path: String::new(),
             confirm_overwrite: false,
             question_since: None,
+            question_open: false,
             preset_dir: library::user_preset_dir(),
             listing: Vec::new(),
             meter: Meter::default(),
@@ -907,6 +989,7 @@ impl EditorUi {
             let resp = ui.add(egui::Slider::new(&mut n, 0.0..=1.0).show_value(false));
             (resp, d.to_plain(n))
         };
+        ui.ctx().plugin::<OnePressPerFrame>().lock().sliders.insert(resp.id);
         let resp = resp.on_hover_text(d.tooltip);
         resp.widget_info(|| egui::WidgetInfo::slider(true, d.to_normalized(plain), d.label));
         self.rects[id.index()] = Some(resp.rect);
@@ -1213,9 +1296,15 @@ impl EditorUi {
     /// Whether "Overwrite" has only just appeared. It cannot be pressed for
     /// [`QUESTION_DELAY`], so that the second click of a double-click on
     /// "Save", at the same place, is no answer to a question nobody has read.
+    /// Nor while presses wait that were made before that: a Tab among them
+    /// would reach the button, and an Enter behind it would press it.
     fn question_too_new(&mut self, ctx: &egui::Context) -> bool {
         if !self.confirm_overwrite {
             self.question_since = None;
+            self.question_open = false;
+            return false;
+        }
+        if self.question_open {
             return false;
         }
         let now = ctx.input(|i| i.time);
@@ -1223,7 +1312,8 @@ impl EditorUi {
         if left > 0.0 {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
         }
-        left > 0.0
+        self.question_open = left <= 0.0 && ctx.plugin::<OnePressPerFrame>().lock().waiting.is_empty();
+        !self.question_open
     }
 
     fn save(&mut self, port: &dyn HostPort) {
