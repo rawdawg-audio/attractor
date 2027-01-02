@@ -22,7 +22,8 @@ use at_editor::ui::{matching_factory, ENVELOPE, FLOW, INFLUENCE_IN_ORBIT, LEVEL,
 use at_editor::views::{self, Plane};
 use at_editor::{EditorUi, HostPort, LoopbackPort, PortEvent};
 use egui::accesskit::Role;
-use egui_kittest::kittest::Queryable;
+
+use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -736,6 +737,152 @@ fn a_factory_preset_is_recognised_after_the_normalized_round_trip_and_nothing_el
     assert_eq!(values(&h), FACTORY[i + 1].values());
 }
 
+/// The arrows go to the neighbour of the preset that was loaded last, also
+/// when a control was changed since: reloading the same preset left the
+/// player with the sound they were moving away from.
+#[test]
+fn the_arrows_step_to_the_neighbour_also_after_an_edit() {
+    let n = FACTORY.len();
+    for i in 0..n {
+        for (arrow, to) in [(">", (i + 1) % n), ("<", (i + n - 1) % n)] {
+            let mut h = harness(Fixture::with_values(&FACTORY[i].values(), true));
+            let (from, at) = slider_points(&h, "Dynamics", 0.2, 0.47);
+            drag(&mut h, from, at);
+            h.get_by_role_and_label(Role::ComboBox, "Preset: Custom patch");
+            h.get_by_label(arrow).click();
+            h.run();
+            assert_eq!(values(&h), FACTORY[to].values(), "{arrow} from an edited {}", FACTORY[i].name);
+            h.get_by_role_and_label(Role::ComboBox, &format!("Preset: {}", FACTORY[to].name));
+        }
+    }
+    // Automation from the host is an edit like any other.
+    let mut h = harness(Fixture::with_values(&FACTORY[3].values(), true));
+    h.state().port.host_sets(P::Rate, 0.3);
+    h.run();
+    h.get_by_label(">").click();
+    h.run();
+    assert_eq!(values(&h), FACTORY[4].values());
+    // An editor opened on a patch that is no preset starts at the ends of the list.
+    let custom = FACTORY[7].values().with(P::Rate, 0.3);
+    for (arrow, to) in [(">", 0), ("<", n - 1)] {
+        let mut h = harness(Fixture::with_values(&custom, true));
+        h.get_by_label(arrow).click();
+        h.run();
+        assert_eq!(values(&h), FACTORY[to].values(), "{arrow} from a patch that is no preset");
+    }
+}
+
+/// A preset the plugin refused, or took only in part, was not loaded: the
+/// next press of an arrow tries the same one again instead of skipping it.
+#[test]
+fn a_refused_preset_does_not_move_the_arrows_on() {
+    let i = FACTORY.iter().position(|p| p.name == "Spiral Bass").unwrap();
+    for (arrow, to) in [(">", i + 1), ("<", i - 1)] {
+        for partly in [false, true] {
+            let mut h = harness(Fixture::with_values(&FACTORY[i].values(), true));
+            let (from, at) = slider_points(&h, "Dynamics", 0.2, 0.47);
+            drag(&mut h, from, at);
+            let edited = values(&h);
+            h.get_by_role_and_label(Role::ComboBox, "Preset: Custom patch");
+            let refuse = |h: &Harness<'_, Fixture>, on: bool| {
+                let port = &h.state().port;
+                if partly { &port.refuse_values } else { &port.refuse }.store(on, Ordering::Relaxed);
+            };
+            refuse(&h, true);
+            // Twice by the arrow, then another one from the list.
+            for _ in 0..2 {
+                h.get_by_label(arrow).click();
+                h.run();
+                assert!(has_text(&h, "Not loaded completely"));
+            }
+            choose_preset(&mut h, "Labyrinth");
+            assert_eq!(values(&h), edited, "nothing was taken");
+            refuse(&h, false);
+            h.get_by_label(arrow).click();
+            h.run();
+            assert_eq!(values(&h), FACTORY[to].values(), "{arrow}: the neighbour of Spiral Bass, not one further");
+        }
+    }
+}
+
+/// Presses near the left end of `rect`, moves to the right end and releases there.
+fn moving_click(h: &mut Harness<'_, Fixture>, rect: egui::Rect) {
+    let (from, to) = (rect.left_center() + egui::vec2(2.0, 0.0), rect.right_center() - egui::vec2(2.0, 0.0));
+    assert!(from.distance(to) > 10.0, "further than the toolkit lets a click move: {rect:?}");
+    drag(h, from, to);
+}
+
+/// A button acts when it is pressed and released on it, however far the
+/// pointer moved on the button and however long the press was. Released
+/// anywhere else, it does nothing.
+#[test]
+fn a_button_pressed_with_a_moving_or_resting_pointer_still_acts() {
+    let mut h = tall(Fixture::with_values(&FACTORY[5].values(), true));
+    let next = h.get_by_label(">").rect();
+    let previous = h.get_by_label("<").rect();
+    moving_click(&mut h, next);
+    assert_eq!(values(&h), FACTORY[6].values(), "next, once");
+    moving_click(&mut h, previous);
+    moving_click(&mut h, previous);
+    assert_eq!(values(&h), FACTORY[4].values(), "previous, once per press");
+    // Held for more than a second (50 ms per frame).
+    press(&mut h, next.center());
+    h.run_steps(30);
+    assert_eq!(values(&h), FACTORY[4].values(), "nothing happens before the release");
+    release(&mut h, next.center());
+    assert_eq!(values(&h), FACTORY[5].values(), "a long press");
+
+    // The other mouse buttons do nothing.
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton {
+            pos: next.center(),
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(30);
+    }
+    assert_eq!(values(&h), FACTORY[5].values(), "the secondary button");
+
+    // Taken back: released off the button. And a drag that began elsewhere does not press it.
+    h.state().port.take_events();
+    drag(&mut h, next.center(), next.center() + egui::vec2(0.0, 60.0));
+    drag(&mut h, next.center(), previous.center());
+    let (slider, _) = slider_points(&h, "Velocity", 0.5, 0.5);
+    drag(&mut h, slider, next.center());
+    assert!(sets(&h.state().port.take_events()).iter().all(|id| *id == P::Velocity), "no preset was loaded");
+
+    // The other buttons follow the same rule.
+    let thomas = h.state().ui.model_button_rect(Model::Thomas).unwrap();
+    moving_click(&mut h, thomas);
+    assert_eq!(value(&h, P::Model), Model::Thomas.index() as f64);
+    let orbit = h.state().ui.mode_button_rect(Mode::Orbit).unwrap();
+    moving_click(&mut h, orbit);
+    assert_eq!(value(&h, P::Mode), Mode::Orbit.index() as f64);
+    let panic = h.state().ui.panic_rect().unwrap();
+    moving_click(&mut h, panic);
+    assert_eq!(h.state().port.panics.load(Ordering::Acquire), 1);
+    let plane = h.get_by_label("Plane YZ").rect();
+    moving_click(&mut h, plane);
+    assert_eq!(h.state().ui.plane(), Plane::YZ);
+    let library = h.get_by_label("Save / Load").rect();
+    moving_click(&mut h, library);
+    h.get_by_label("No saved presets yet");
+    let field = h.get_by_label_contains("Velocity value").rect();
+    moving_click(&mut h, field);
+    assert!(h.get_by_role_and_label(Role::TextInput, "Velocity").is_focused());
+    h.key_press(egui::Key::Escape);
+    h.run();
+    // The picker opens, takes a choice and closes.
+    let picker = h.get_by_role(Role::ComboBox).rect();
+    moving_click(&mut h, picker);
+    let item = h.get_by_label("Labyrinth").rect();
+    moving_click(&mut h, item);
+    h.get_by_role_and_label(Role::ComboBox, "Preset: Labyrinth");
+    assert!(h.query_by_label("Alien Reed").is_none(), "the list closed");
+    assert!(well_formed(&h.state().port.take_events()));
+}
+
 /// The name goes with the first edit, however small. 0.125 is the middle
 /// between two value texts, so a step of a ten-millionth changes what the Rate
 /// field shows; the next number after Width 0.1 shows the same and is still
@@ -759,6 +906,581 @@ fn a_typed_edit_makes_a_custom_patch_however_small_it_is() {
         assert!(h.query_by_label(&format!("Preset: {name}")).is_none(), "the edited patch still carries the name {name}");
         h.get_by_role_and_label(Role::ComboBox, "Preset: Custom patch");
     }
+}
+
+/// Gives the editor `events` in one frame. (`Harness::event` gives every event a frame of its own.)
+fn frame(h: &mut Harness<'_, Fixture>, events: &[egui::Event]) {
+    h.input_mut().events.extend_from_slice(events);
+    h.step();
+}
+
+/// Frames enough for a handful of presses that arrived together: each gets
+/// its own, which is more than `Harness::run` allows for settling.
+fn settle(h: &mut Harness<'_, Fixture>) {
+    h.run_steps(12);
+}
+
+/// What a press does is decided by where it began and ended, and by nothing
+/// else: not by the distance moved, and not by how the window system's events
+/// fall into frames. Every gesture is played in every way of cutting it up.
+#[test]
+fn a_press_means_the_same_however_its_events_fall_into_frames() {
+    use egui::Event::{PointerGone, PointerMoved};
+    let mut h = harness(Fixture::new(true));
+    let panic = h.state().ui.panic_rect().unwrap();
+    let (left, right) = (panic.left_center() + egui::vec2(2.0, 0.0), panic.right_center() - egui::vec2(1.5, 0.0));
+    // Closer to the press than the distance the toolkit lets a click move, but not on the button.
+    let outside = panic.right_center() + egui::vec2(1.5, 0.0);
+    let far = h.get_by_label("ATTRACTOR").rect().center();
+    let button =
+        |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    let (down, up) = (|at| button(at, true), |at| button(at, false));
+    let gestures = [
+        ("a plain click", vec![PointerMoved(left), down(left), up(left)], 1),
+        ("moved on the button", vec![PointerMoved(left), down(left), PointerMoved(right), up(right)], 1),
+        ("moved, released, moved away", vec![PointerMoved(left), down(left), PointerMoved(right), up(right), PointerMoved(far)], 1),
+        ("released just outside", vec![PointerMoved(right), down(right), PointerMoved(outside), up(outside)], 0),
+        ("released far away", vec![PointerMoved(left), down(left), PointerMoved(far), up(far)], 0),
+        ("released outside, then back", vec![PointerMoved(right), down(right), PointerMoved(outside), up(outside), PointerMoved(right)], 0),
+        ("left the button and came back", vec![down(left), PointerMoved(far), PointerMoved(right), up(right)], 1),
+        ("left the window and came back", vec![down(left), PointerGone, PointerMoved(right), up(right)], 1),
+        ("pressed just outside", vec![PointerMoved(outside), down(outside), PointerMoved(right), up(right)], 0),
+        ("pressed elsewhere", vec![PointerMoved(far), down(far), PointerMoved(left), up(left)], 0),
+        ("taken back, then meant", vec![down(left), up(far), down(right), up(right)], 1),
+        ("clicked, then clicked elsewhere", vec![down(left), up(left), down(far), up(far)], 1),
+        ("clicked twice", vec![down(left), up(left), down(left), up(left)], 2),
+        ("clicked twice, moving", vec![down(left), PointerMoved(right), up(right), down(right), PointerMoved(left), up(left)], 2),
+        ("clicked, taken back, clicked", vec![down(left), up(left), down(right), up(outside), down(left), up(left)], 2),
+    ];
+    for (what, events, times) in gestures {
+        for cuts in 0..1u32 << (events.len() - 1) {
+            frame(&mut h, &[PointerMoved(far)]);
+            settle(&mut h);
+            let before = h.state().port.panics.load(Ordering::Acquire);
+            play_cut(&mut h, &events, cuts);
+            let acted = h.state().port.panics.load(Ordering::Acquire) - before;
+            assert_eq!(acted, times, "{what}, cut into frames as {cuts:#b}");
+        }
+    }
+    assert!(h.state().port.take_events().is_empty(), "no control was touched");
+
+    // The same at the edge of an arrow: no preset is loaded, no edit is lost. And with motion after the release.
+    let (from, at) = slider_points(&h, "Dynamics", 0.2, 0.47);
+    drag(&mut h, from, at);
+    let edited = values(&h);
+    let next = h.get_by_label(">").rect();
+    let (inside, outside) = (next.right_center() - egui::vec2(1.5, 0.0), next.right_center() + egui::vec2(1.5, 0.0));
+    frame(&mut h, &[PointerMoved(inside), down(inside)]);
+    frame(&mut h, &[PointerMoved(outside), up(outside)]);
+    settle(&mut h);
+    assert_eq!(values(&h), edited, "released outside the arrow");
+    let start = next.left_center() + egui::vec2(1.5, 0.0);
+    frame(&mut h, &[PointerMoved(start), down(start), PointerMoved(inside), up(inside), PointerMoved(far)]);
+    settle(&mut h);
+    assert!(FACTORY.iter().any(|p| p.values() == values(&h)), "the arrow acted");
+}
+
+fn primary(pos: egui::Pos2, pressed: bool) -> egui::Event {
+    egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE }
+}
+
+/// A key press as the window layer reports it: a key that writes something is followed by its text.
+fn key_press(key: egui::Key) -> Vec<egui::Event> {
+    let event = |pressed| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
+    let text = (key == egui::Key::Space).then(|| egui::Event::Text(" ".into()));
+    [Some(event(true)), text, Some(event(false))].into_iter().flatten().collect()
+}
+
+/// Plays `events`, ending a frame after event `k` if bit `k` of `cuts` is set.
+fn play_cut(h: &mut Harness<'_, Fixture>, events: &[egui::Event], cuts: u32) {
+    let mut from = 0;
+    for to in 1..=events.len() {
+        if to == events.len() || cuts & (1 << (to - 1)) != 0 {
+            frame(h, &events[from..to]);
+            from = to;
+        }
+    }
+    settle(h);
+}
+
+fn click(pos: egui::Pos2) -> [egui::Event; 3] {
+    [egui::Event::PointerMoved(pos), primary(pos, true), primary(pos, false)]
+}
+
+/// Presses that arrive together all count, and take effect in the order they
+/// were made, exactly as if each had had a frame of its own.
+#[test]
+fn presses_that_arrive_in_one_frame_act_one_after_the_other() {
+    let at = |name: &str| FACTORY.iter().position(|p| p.name == name).unwrap();
+    let spiral = || harness(Fixture::with_values(&FACTORY[at("Spiral Bass")].values(), true));
+    let h = spiral();
+    let (next, previous) = (h.get_by_label(">").rect().center(), h.get_by_label("<").rect().center());
+    let model = |m| h.state().ui.model_button_rect(m).unwrap().center();
+    let (lorenz, rossler, thomas) = (model(Model::Lorenz), model(Model::Rossler), model(Model::Thomas));
+    // Plays the presses together, and one by one; both must send the host the same edits.
+    let play = |presses: &[Vec<egui::Event>], focus: Option<&str>| {
+        let mut ends = Vec::new();
+        for together in [true, false] {
+            let mut h = spiral();
+            if let Some(label) = focus {
+                h.get_by_label(label).focus();
+                settle(&mut h);
+            }
+            if together {
+                frame(&mut h, &presses.concat());
+            } else {
+                for p in presses {
+                    for e in p {
+                        frame(&mut h, std::slice::from_ref(e));
+                    }
+                    settle(&mut h);
+                }
+            }
+            settle(&mut h);
+            ends.push((values(&h), h.state().port.take_events()));
+        }
+        assert!(well_formed(&ends[0].1));
+        assert_eq!(ends[0], ends[1], "together, and one by one");
+        ends.swap_remove(0)
+    };
+    let c = |pos| click(pos).to_vec();
+
+    let (patch, events) = play(&[c(next), c(next)], None);
+    assert_eq!(patch, FACTORY[at("Period Doubling")].values(), "two steps from Spiral Bass");
+    let seeds: Vec<f64> = events.iter().filter_map(|e| if let PortEvent::Set(P::Seed, v) = e { Some(*v) } else { None }).collect();
+    let seed = |name| FACTORY[at(name)].values().get(P::Seed);
+    assert_eq!(seeds, [seed("Folded Signal"), seed("Period Doubling")], "both presets were loaded");
+    assert_eq!(play(&[c(next), c(next), c(previous)], None).0, FACTORY[at("Folded Signal")].values());
+
+    // The last of several different buttons wins, whichever the editor draws first.
+    assert_eq!(play(&[c(thomas), c(lorenz)], None).0.model(), Model::Lorenz);
+    assert_eq!(play(&[c(lorenz), c(thomas)], None).0.model(), Model::Thomas);
+    let other = [(lorenz, Model::Lorenz), (rossler, Model::Rossler), (thomas, Model::Thomas)];
+    let folded = FACTORY[at("Folded Signal")].values();
+    let (pos, model) = *other.iter().find(|(_, m)| *m != folded.model()).unwrap();
+    assert_eq!(play(&[c(next), c(pos)], None).0, folded.with(P::Model, model.index() as f64), "the preset, then the model");
+    assert_eq!(play(&[c(pos), c(next)], None).0, folded, "the model, then the preset");
+
+    // The keyboard too, also mixed with the pointer.
+    let enter = || key_press(egui::Key::Enter);
+    assert_eq!(play(&[enter(), enter()], Some(">")).0, FACTORY[at("Period Doubling")].values());
+    assert_eq!(play(&[enter(), key_press(egui::Key::Space), c(next)], Some(">")).0, FACTORY[at("Spiral Bass") + 3].values());
+}
+
+/// Only the editor opens and closes the preset list: with a press and release
+/// on its button, by a choice, by a press outside, and with Escape. A press
+/// that was taken back changes nothing, whichever state the list is in.
+#[test]
+fn the_preset_list_opens_and_closes_by_the_editors_presses_only() {
+    use egui::Event::PointerMoved;
+    let mut h = harness(Fixture::with_values(&FACTORY[5].values(), true));
+    let picker = h.get_by_role(Role::ComboBox).rect();
+    let far = h.get_by_label("ATTRACTOR").rect().center();
+    let (left, right) = (picker.left_center() + egui::vec2(2.0, 0.0), picker.right_center() - egui::vec2(1.5, 0.0));
+    let outside = picker.right_center() + egui::vec2(1.5, 0.0);
+    let open = |h: &Harness<'_, Fixture>| h.query_by_label("Alien Reed").is_some();
+    let toggles: [(&str, Vec<egui::Event>); 4] = [
+        ("a click", click(left).to_vec()),
+        ("a moving press", vec![PointerMoved(left), primary(left, true), PointerMoved(right), primary(right, false)]),
+        ("moved away after the release", vec![PointerMoved(left), primary(left, true), primary(right, false), PointerMoved(far)]),
+        ("three clicks", [click(left), click(left), click(left)].concat()),
+    ];
+    let edge = vec![PointerMoved(right), primary(right, true), PointerMoved(outside), primary(outside, false)];
+    let cancelled = [
+        ("released just outside", edge),
+        ("released far away", vec![PointerMoved(left), primary(left, true), PointerMoved(far), primary(far, false)]),
+        ("two clicks", [click(left), click(left)].concat()),
+    ];
+    for split in [false, true] {
+        let play = |h: &mut Harness<'_, Fixture>, events: &[egui::Event], steady: Option<bool>| {
+            for part in events.chunks(if split { 1 } else { events.len() }) {
+                frame(h, part);
+                if let Some(state) = steady {
+                    assert_eq!(open(h), state, "the list does not even flicker");
+                }
+            }
+            settle(h);
+        };
+        for (what, events) in &toggles {
+            for state in [false, true] {
+                assert_eq!(open(&h), state, "before {what}");
+                play(&mut h, events, None);
+                assert_eq!(open(&h), !state, "{what}, split: {split}");
+            }
+        }
+        for state in [false, true] {
+            for (what, events) in &cancelled {
+                assert_eq!(open(&h), state);
+                play(&mut h, events, (*what != "two clicks").then_some(state));
+                assert_eq!(open(&h), state, "{what}, open before: {state}, split: {split}");
+            }
+            // Leaves the list open for the second round, closed after it.
+            play(&mut h, &click(left), None);
+        }
+
+        // An open list: a press inside that chooses nothing keeps it, one outside closes it, Escape too.
+        play(&mut h, &click(left), None);
+        let (first, second) = (h.get_by_label("Alien Reed").rect(), h.get_by_label("Labyrinth").rect());
+        play(
+            &mut h,
+            &[PointerMoved(first.center()), primary(first.center(), true), PointerMoved(second.center()), primary(second.center(), false)],
+            None,
+        );
+        assert!(open(&h), "pressed on one preset, released on another: nothing was chosen");
+        play(&mut h, &click(far), None);
+        assert!(!open(&h), "pressed elsewhere");
+        play(&mut h, &click(left), None);
+        h.key_press(egui::Key::Escape);
+        settle(&mut h);
+        assert!(!open(&h), "Escape");
+        assert!(h.state().port.take_events().is_empty(), "no preset was loaded so far");
+
+        // A choice loads the preset, closes the list, and goes to nothing below it.
+        play(&mut h, &click(left), None);
+        let item = h.get_by_label("Labyrinth").rect().center();
+        play(&mut h, &click(item), None);
+        assert!(!open(&h), "chosen");
+        h.get_by_role_and_label(Role::ComboBox, "Preset: Labyrinth");
+        assert_eq!(values(&h), FACTORY.iter().find(|p| p.name == "Labyrinth").unwrap().values());
+        h.state().port.host_restores(&FACTORY[5].values());
+        settle(&mut h);
+        let _ = h.state().port.take_events();
+    }
+    // With the list open, a button outside acts and closes it.
+    frame(&mut h, &click(left));
+    settle(&mut h);
+    assert!(open(&h));
+    let next = h.get_by_label(">").rect().center();
+    frame(&mut h, &click(next));
+    settle(&mut h);
+    assert!(!open(&h));
+    assert_eq!(values(&h), FACTORY[6].values());
+}
+
+/// Escape has its place among the presses too. It closes the list, and it takes
+/// back a press that is still held, on the list's button as on any other.
+#[test]
+fn escape_acts_in_its_place_among_the_presses() {
+    use egui::Event::PointerMoved;
+    let mut h = harness(Fixture::with_values(&FACTORY[5].values(), true));
+    let at = h.get_by_role(Role::ComboBox).rect().center();
+    let (panic, far) = (h.state().ui.panic_rect().unwrap().center(), h.get_by_label("ATTRACTOR").rect().center());
+    let open = |h: &Harness<'_, Fixture>| h.query_by_label("Alien Reed").is_some();
+    let escape = key_press(egui::Key::Escape);
+    let (down, up) = (vec![PointerMoved(at), primary(at, true)], vec![primary(at, false)]);
+    let click = click(at).to_vec();
+    // What happens, and whether the list is open at the end if it was closed, or open, before.
+    let sequences = [
+        ("Escape while the button is held", vec![&down, &escape, &up], [false, false]),
+        ("Escape after the release", vec![&down, &up, &escape], [false, false]),
+        ("Escape before the press", vec![&escape, &down, &up], [true, true]),
+        ("taken back, then meant", vec![&down, &escape, &up, &click], [true, true]),
+        ("click, Escape, click", vec![&click, &escape, &click], [true, true]),
+    ];
+    let play = |what: &str, events: &[egui::Event], before: bool, end: bool| {
+        let mut h = harness(Fixture::with_values(&FACTORY[5].values(), true));
+        for cuts in 0..1u32 << (events.len() - 1) {
+            if open(&h) != before {
+                frame(&mut h, &click);
+                settle(&mut h);
+            }
+            assert_eq!(open(&h), before);
+            play_cut(&mut h, events, cuts);
+            assert_eq!(open(&h), end, "{what}, open before: {before}, cut into frames as {cuts:#b}");
+        }
+    };
+    std::thread::scope(|s| {
+        for (what, parts, ends) in sequences {
+            let events: Vec<egui::Event> = parts.into_iter().flatten().cloned().collect();
+            for before in [false, true] {
+                let (play, events) = (&play, events.clone());
+                s.spawn(move || play(what, &events, before, ends[usize::from(before)]));
+            }
+        }
+    });
+    // Any other button: the press is taken back, and the next one counts.
+    let held = [&[PointerMoved(panic), primary(panic, true)][..], &escape, &[primary(panic, false), PointerMoved(far)]].concat();
+    for cuts in 0..1u32 << (held.len() - 1) {
+        play_cut(&mut h, &held, cuts);
+        assert_eq!(h.state().port.panics.load(Ordering::Acquire), 0, "cut into frames as {cuts:#b}");
+    }
+    frame(&mut h, &self::click(panic));
+    settle(&mut h);
+    assert_eq!(h.state().port.panics.load(Ordering::Acquire), 1);
+}
+
+/// The keys that move the focus have their place as well: Enter goes to the
+/// button that has the focus when it is pressed.
+#[test]
+fn a_key_that_moves_the_focus_acts_before_the_next_press() {
+    use egui::Key;
+    let mut ends = Vec::new();
+    let cases: [&[Key]; 4] =
+        [&[Key::Tab, Key::Enter], &[Key::Tab, Key::Tab, Key::Enter], &[Key::ArrowRight, Key::Enter], &[Key::ArrowLeft, Key::Space]];
+    for (n, keys) in cases.into_iter().enumerate() {
+        let events: Vec<egui::Event> = keys.iter().flat_map(|k| key_press(*k)).collect();
+        for together in [false, true] {
+            let mut h = harness(Fixture::with_values(&FACTORY[5].values(), true));
+            h.get_by_label(if n == 3 { "Panic" } else { "<" }).focus();
+            settle(&mut h);
+            if together {
+                frame(&mut h, &events);
+            } else {
+                events.iter().for_each(|e| frame(&mut h, std::slice::from_ref(e)));
+            }
+            settle(&mut h);
+            let shown = (h.query_by_label("Alien Reed").is_some(), h.query_by_label("Preset files").is_some());
+            ends.push((values(&h), shown, h.state().port.panics.load(Ordering::Acquire)));
+        }
+        let (split, batch) = (&ends[ends.len() - 2], &ends[ends.len() - 1]);
+        assert_eq!(batch, split, "{keys:?}");
+    }
+    assert!(ends[0].1 .0, "Tab went from the arrow to the preset list: {:?}", ends[0]);
+    assert_eq!(ends[2].0, FACTORY[6].values(), "two Tabs went to the other arrow");
+    assert!(ends[6].1 .1, "the left arrow key went from Panic to Save / Load: {:?}", ends[6]);
+}
+
+/// Keys that move the focus, and then a key that acts on what has it: the same
+/// whether they come one by one, in consecutive frames or all in one frame.
+/// On a slider the arrows along it step it, and the others move on.
+#[test]
+fn every_arrow_key_moves_the_focus_before_the_next_key_acts() {
+    use egui::{Key, Modifiers};
+    let pressed = |key, modifiers| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
+    let moves = [
+        ("Left", pressed(Key::ArrowLeft, Modifiers::NONE)),
+        ("Right", pressed(Key::ArrowRight, Modifiers::NONE)),
+        ("Up", pressed(Key::ArrowUp, Modifiers::NONE)),
+        ("Down", pressed(Key::ArrowDown, Modifiers::NONE)),
+        ("Tab", pressed(Key::Tab, Modifiers::NONE)),
+        ("Shift+Tab", pressed(Key::Tab, Modifiers::SHIFT)),
+    ];
+    let play = |start: &str, events: &[egui::Event], together: bool, idle: usize| {
+        let mut h = harness(Fixture::with_values(&FACTORY[5].values(), true));
+        if start == "Dynamics" {
+            h.get_by_role_and_label(Role::Slider, start).focus();
+        } else {
+            h.query_by_label(start).unwrap_or_else(|| h.get_by_label_contains(start)).focus();
+        }
+        settle(&mut h);
+        if together {
+            frame(&mut h, events);
+        } else {
+            for e in events {
+                frame(&mut h, std::slice::from_ref(e));
+                h.run_steps(idle);
+            }
+        }
+        h.run_steps(18);
+        // Several steps of a slider may be one edit or several; the sums differ in the last digits.
+        let rounded = values(&h).0.map(|v| format!("{v:.6}"));
+        let fields = h.query_all_by_role(Role::TextInput).count();
+        let focused = h.ctx.memory(|m| m.focused());
+        let shown = (h.query_by_label("Alien Reed").is_some(), h.query_by_label("Preset files").is_some(), h.state().ui.plane(), fields);
+        (rounded, focused, shown, h.state().port.panics.load(Ordering::Acquire))
+    };
+    std::thread::scope(|s| {
+        // "Seed value" is the last control: Tab goes from there to the first.
+        for start in ["Panic", "<", "Dynamics", "Seed value"] {
+            for first in &moves {
+                let (moves, play) = (&moves, &play);
+                s.spawn(move || {
+                    for second in moves {
+                        let events = [vec![first.1.clone(), second.1.clone()], key_press(Key::Space)].concat();
+                        let what = format!("{start}: {}, {}, Space", first.0, second.0);
+                        let apart = play(start, &events, false, 4);
+                        assert_eq!(play(start, &events, false, 0), apart, "{what}: consecutive frames");
+                        assert_eq!(play(start, &events, true, 0), apart, "{what}: one frame");
+                    }
+                });
+            }
+        }
+    });
+
+    // The reviewed case by name: from Panic over "Save / Load" to ">".
+    let mut h = harness(Fixture::with_values(&FACTORY[5].values(), true));
+    h.get_by_label("Panic").focus();
+    settle(&mut h);
+    frame(&mut h, &[key_press(Key::ArrowLeft), key_press(Key::ArrowLeft), key_press(Key::Space)].concat());
+    settle(&mut h);
+    assert_eq!(values(&h), FACTORY[6].values(), "the next preset");
+    assert!(h.query_by_label("Preset files").is_none(), "Save / Load was only passed");
+
+    // Steps of a slider stay together: a held key is one edit per frame, however many repeats came.
+    h.get_by_role_and_label(Role::Slider, "Dynamics").focus();
+    settle(&mut h);
+    h.state().port.take_events();
+    frame(&mut h, &vec![key_press(Key::ArrowRight); 5].concat());
+    assert_eq!(sets(&h.state().port.take_events()), [P::Dynamics], "all five in this frame");
+    settle(&mut h);
+    assert!(h.state().port.take_events().is_empty(), "and nothing left over");
+}
+
+/// A press goes to what was on the screen when it was made. What an earlier
+/// press of the same moment put in its place, or uncovered, does not get it.
+#[test]
+fn a_press_never_goes_to_something_that_was_not_shown_yet() {
+    let mut h = harness(Fixture::with_values(&FACTORY[5].values(), true));
+    let picker = h.get_by_role(Role::ComboBox).rect().center();
+    let open = |h: &Harness<'_, Fixture>| h.query_by_label("Alien Reed").is_some();
+    frame(&mut h, &click(picker));
+    settle(&mut h);
+    // A preset of the open list that lies over the button of a plane that is not chosen.
+    let before = h.state().ui.plane();
+    let covered = ["Plane XY", "Plane XZ", "Plane YZ"].map(|p| h.get_by_label(p).rect());
+    let items = FACTORY.iter().enumerate().filter(|(i, _)| *i != 5).filter_map(|(i, p)| Some((i, h.query_by_label(p.name)?.rect())));
+    let pairs: Vec<_> = items.flat_map(|(i, r)| covered.map(|c| (i, c.intersect(r)))).filter(|(_, r)| r.is_positive()).collect();
+    let (chosen, at) =
+        pairs.last().map(|(i, r)| (*i, r.center())).expect("no preset in the list lies over a plane button: find another pair");
+    // Three clicks: the toolkit's record of the closing list still covers the place for the second.
+    frame(&mut h, &[click(at), click(at), click(at)].concat());
+    settle(&mut h);
+    assert!(!open(&h), "chosen");
+    assert_eq!(values(&h), FACTORY[chosen].values(), "the preset that was clicked");
+    assert_eq!(h.state().ui.plane(), before, "the other clicks did not go to the button below the list");
+
+    // The other way round: the list opens over the place of the second click.
+    h.state().port.take_events();
+    frame(&mut h, &[click(picker), click(at), click(at)].concat());
+    settle(&mut h);
+    assert!(h.state().port.take_events().is_empty(), "the other clicks did not go to the preset that came over the button");
+    assert_eq!(h.state().ui.plane(), before, "nor to the button, which was covered by then");
+}
+
+/// Every pair of clicks that arrives in one frame does what the two do one by
+/// one, as long as the first leaves the second's target where it was.
+#[test]
+fn any_two_clicks_in_one_frame_do_what_they_do_apart() {
+    let dir = temp_dir("pairs");
+    std::fs::create_dir_all(&dir).unwrap();
+    for (name, n) in [("First", 2), ("Second", 9)] {
+        let p = Preset { name: name.into(), description: String::new(), params: FACTORY[n].values() };
+        std::fs::write(dir.join(format!("{name}.attractorpreset")), p.to_bytes()).unwrap();
+    }
+    let start = || {
+        let mut fx = Fixture::with_values(&FACTORY[5].values(), true);
+        fx.ui.preset_dir = Some(dir.clone());
+        let mut h = tall(fx);
+        h.get_by_label("Save / Load").click();
+        settle(&mut h);
+        h
+    };
+    let names = [
+        "<",
+        ">",
+        "Save / Load",
+        "Panic",
+        "Plane YZ",
+        "Lorenz",
+        "Thomas",
+        "Orbit",
+        "Rate value",
+        "Seed value",
+        "Save",
+        "Load First",
+        "Load Second",
+    ];
+    let find = |h: &Harness<'_, Fixture>, name: &str| {
+        let exact = h.query_by_label(name).map(|n| n.rect());
+        exact.or_else(|| h.query_all_by_label_contains(name).next().map(|n| n.rect()))
+    };
+    let outcome = |h: &Harness<'_, Fixture>| {
+        let ui = &h.state().ui;
+        let shown =
+            (ui.plane(), ui.status.clone(), h.query_by_label("Preset files").is_some(), h.query_all_by_role(Role::TextInput).count());
+        (values(h), h.state().port.panics.load(Ordering::Acquire), shown)
+    };
+    let pairs_with = |first: &'static str| {
+        let (mut checked, mut moved) = (0, Vec::new());
+        let mut apart = start();
+        let before = names.map(|n| find(&apart, n).unwrap_or_else(|| panic!("no {n}")));
+        let a = before[names.iter().position(|n| *n == first).unwrap()].center();
+        frame(&mut apart, &click(a));
+        apart.run_steps(5);
+        let after = names.map(|n| find(&apart, n));
+        for (k, second) in names.into_iter().enumerate() {
+            if after[k] != Some(before[k]) {
+                moved.push((first, second));
+                continue;
+            }
+            let (mut apart, mut together) = (start(), start());
+            for c in [click(a), click(before[k].center())] {
+                frame(&mut apart, &c);
+                apart.run_steps(5);
+            }
+            frame(&mut together, &[click(a), click(before[k].center())].concat());
+            together.run_steps(5);
+            assert_eq!(outcome(&together), outcome(&apart), "{first}, then {second}");
+            checked += 1;
+        }
+        (checked, moved)
+    };
+    let (mut checked, mut moved) = (0, Vec::new());
+    std::thread::scope(|s| {
+        let pairs_with = &pairs_with;
+        let all = names.map(|first| s.spawn(move || pairs_with(first)));
+        for one in all {
+            let (n, m) = one.join().unwrap();
+            checked += n;
+            moved.extend(m);
+        }
+    });
+    assert!(checked > 100, "{checked} pairs; the first click moved the second's target in {moved:?}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A tooltip that is still up over a button does not keep a press from it.
+#[test]
+fn a_tooltip_over_a_button_does_not_swallow_the_press() {
+    let mut h = harness(Fixture::new(true));
+    let (panic, thomas) = (h.state().ui.panic_rect().unwrap().center(), h.state().ui.model_button_rect(Model::Thomas).unwrap().center());
+    h.hover_at(panic);
+    h.run_steps(30);
+    let covered = h.ctx.memory(|m| {
+        let tips: Vec<_> = m.layer_ids().filter(|l| l.order == egui::Order::Tooltip).collect();
+        tips.iter().any(|l| m.area_rect(l.id).is_some_and(|r| r.contains(thomas)))
+    });
+    assert!(covered, "the tooltip of Panic no longer lies over the Thomas button: find another pair");
+    let button = |pressed| egui::Event::PointerButton {
+        pos: thomas,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    frame(&mut h, &[egui::Event::PointerMoved(thomas), button(true), button(false)]);
+    h.run();
+    assert_eq!(value(&h, P::Model), Model::Thomas.index() as f64);
+}
+
+/// Without a pointer: the keyboard and assistive tools press buttons too.
+#[test]
+fn buttons_work_with_the_keyboard_and_with_assistive_tools() {
+    let mut h = harness(Fixture::with_values(&FACTORY[5].values(), true));
+    for (k, key) in [egui::Key::Enter, egui::Key::Space].into_iter().enumerate() {
+        h.get_by_label(">").focus();
+        h.run();
+        h.key_press(key);
+        h.run();
+        assert_eq!(values(&h), FACTORY[6 + k].values(), "{key:?}, once");
+    }
+    // The character that comes with the Space key is not typed into the field the key opens.
+    h.get_by_label_contains("Rate value").focus();
+    settle(&mut h);
+    frame(&mut h, &key_press(egui::Key::Space));
+    settle(&mut h);
+    let field = h.get_by_role_and_label(Role::TextInput, "Rate");
+    assert!(field.is_focused());
+    assert_eq!(field.value().unwrap_or_default(), "", "the field opens empty");
+    h.key_press(egui::Key::Escape);
+    settle(&mut h);
+    h.get_by_label("<").click_accesskit();
+    h.run();
+    assert_eq!(values(&h), FACTORY[6].values(), "an assistive tool, once");
+    h.get_by_role(Role::ComboBox).click_accesskit();
+    h.run();
+    h.get_by_label("Labyrinth").click_accesskit();
+    h.run();
+    h.get_by_role_and_label(Role::ComboBox, "Preset: Labyrinth");
 }
 
 #[test]
@@ -1461,6 +2183,198 @@ fn temp_dir(tag: &str) -> PathBuf {
     d
 }
 
+/// An editor whose "Save as" names a preset file that exists, with another
+/// sound in the editor than in the file. Returns the file, and where the button is.
+fn about_to_overwrite(tag: &str) -> (Harness<'static, Fixture>, PathBuf, egui::Pos2) {
+    let dir = temp_dir(tag);
+    let mut fx = Fixture::new(true);
+    fx.ui.preset_dir = Some(dir.clone());
+    let mut h = tall(fx);
+    h.get_by_label("Save / Load").click();
+    h.run();
+    h.get_by_role_and_label(Role::TextInput, "Save as").click();
+    h.run();
+    h.get_by_role_and_label(Role::TextInput, "Save as").type_text("Mine");
+    h.run();
+    h.get_by_label("Save").click();
+    settle(&mut h);
+    let file = dir.join("Mine.attractorpreset");
+    assert!(file.is_file());
+    h.get_by_label("Thomas").click();
+    settle(&mut h);
+    let at = h.get_by_label("Save").rect().center();
+    (h, file, at)
+}
+
+/// Replacing a file takes an answer to a question that was on the screen.
+/// However the presses on "Save" arrive, they only ever ask it.
+#[test]
+fn only_a_press_made_after_the_question_overwrites_a_preset() {
+    let (mut h, file, at) = about_to_overwrite("question");
+    let old = std::fs::read(&file).unwrap();
+    let asked = |h: &mut Harness<'_, Fixture>, what: &str| {
+        settle(h);
+        assert_eq!(std::fs::read(&file).unwrap(), old, "{what}: the file changed without an answer");
+        assert!(has_text(h, "already exists") && h.query_by_label("Overwrite").is_some(), "{what}: the question stands");
+    };
+    // Another name and back withdraws the question for the next round.
+    let withdraw = |h: &mut Harness<'_, Fixture>| {
+        for name in ["Other", "Mine"] {
+            h.get_by_role_and_label(Role::TextInput, "Save as").click();
+            h.run();
+            h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+            h.run();
+            h.get_by_role_and_label(Role::TextInput, "Save as").type_text(name);
+            settle(h);
+        }
+        assert_eq!(h.get_by_label("Save").rect().center(), at);
+    };
+
+    // All in one frame: a double-click, and so many clicks that the last are handled long after the question appeared.
+    for n in [2, 12] {
+        frame(&mut h, &vec![click(at); n].concat());
+        h.run_steps(3 * n);
+        asked(&mut h, &format!("{n} clicks in one frame"));
+        withdraw(&mut h);
+    }
+    // A double-click as it usually arrives, each event in a frame of its own, 50 to 150 ms apart.
+    for idle in 0..3 {
+        for e in &vec![click(at); 2].concat() {
+            frame(&mut h, std::slice::from_ref(e));
+            h.run_steps(idle);
+        }
+        asked(&mut h, &format!("a double-click with {idle} idle frames between events"));
+        withdraw(&mut h);
+    }
+    // Pressed too early and released late: still no answer.
+    frame(&mut h, &[click(at).to_vec(), vec![primary(at, true)]].concat());
+    settle(&mut h);
+    frame(&mut h, &[primary(at, false)]);
+    asked(&mut h, "pressed before the question, released after it");
+    withdraw(&mut h);
+    // Pressed on "Save", which the keyboard turns into the question before the release.
+    frame(&mut h, &click(at)[..2]);
+    h.get_by_label("Save").focus();
+    settle(&mut h);
+    frame(&mut h, &key_press(egui::Key::Enter));
+    settle(&mut h);
+    assert!(h.query_by_label("Overwrite").is_some(), "the key asked");
+    frame(&mut h, &[primary(at, false)]);
+    asked(&mut h, "pressed on Save, released on Overwrite");
+    withdraw(&mut h);
+    // The keyboard: pressed twice at once, and held down. (X11 repeats a held key as releases and presses.)
+    for key in [egui::Key::Enter, egui::Key::Space] {
+        for pause in [0, 12] {
+            h.get_by_label("Save").focus();
+            settle(&mut h);
+            frame(&mut h, &vec![key_press(key); if pause == 0 { 2 } else { 1 }].concat());
+            h.run_steps(pause);
+            for _ in 0..30 {
+                frame(&mut h, &key_press(key));
+            }
+            asked(&mut h, &format!("{key:?}, held after {pause} frames"));
+            withdraw(&mut h);
+        }
+    }
+
+    // A press of its own, after the question was there, is the answer.
+    frame(&mut h, &click(at));
+    asked(&mut h, "one click");
+    frame(&mut h, &click(at));
+    settle(&mut h);
+    let replaced = Preset::from_bytes(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(replaced.params, values(&h), "the explicit answer replaces the file");
+    h.get_by_label("Save");
+
+    // The same from the keyboard: the focus waits in the name field, next to the answer.
+    h.get_by_label("Lorenz").click();
+    settle(&mut h);
+    h.get_by_label("Save").focus();
+    settle(&mut h);
+    for key in [egui::Key::Enter, egui::Key::Tab, egui::Key::Enter] {
+        frame(&mut h, &key_press(key));
+        settle(&mut h);
+    }
+    assert_eq!(Preset::from_bytes(&std::fs::read(&file).unwrap()).unwrap().params.model(), Model::Lorenz);
+    std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+}
+
+/// "Overwrite" cannot be pressed for its first half second. Whatever was
+/// pressed while it was shown like that is no answer, also if it is handled
+/// later, when the button can be pressed.
+#[test]
+fn a_press_on_a_button_that_was_disabled_is_not_an_answer_later() {
+    use egui::Key;
+    let (tap, one) = (|key| key_press(key), |at| click(at).to_vec());
+    let assistive = |h: &Harness<'_, Fixture>| {
+        let (target_node, target_tree) = h.get_by_label("Overwrite").accesskit_node().locate();
+        let action = egui::accesskit::Action::Click;
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest { action, target_tree, target_node, data: None })]
+    };
+    std::thread::scope(|s| {
+        for case in 0..6 {
+            s.spawn(move || {
+                let (mut early, mut answered) = (0, 0);
+                for idle in 0..14 {
+                    let (mut h, file, at) = about_to_overwrite(&format!("disabled-{case}"));
+                    let old = std::fs::read(&file).unwrap();
+                    frame(&mut h, &one(at));
+                    h.run_steps(2 + idle);
+                    h.get_by_role_and_label(Role::TextInput, "Save as").focus();
+                    h.step();
+                    let (what, events) = match case {
+                        0 => ("Escape, then a click", [tap(Key::Escape), one(at)].concat()),
+                        1 => ("four clicks", vec![one(at); 4].concat()),
+                        2 => ("Tab, Enter", [tap(Key::Tab), tap(Key::Enter)].concat()),
+                        3 => ("Space, Tab, Enter", [tap(Key::Space), tap(Key::Tab), tap(Key::Enter)].concat()),
+                        4 => ("an assistive tool", assistive(&h)),
+                        _ => ("Escape, then an assistive tool", [tap(Key::Escape), assistive(&h)].concat()),
+                    };
+                    let shown_disabled = h.get_by_label("Overwrite").accesskit_node().is_disabled();
+                    frame(&mut h, &events);
+                    settle(&mut h);
+                    let changed = std::fs::read(&file).unwrap() != old;
+                    assert_eq!(changed, !shown_disabled, "{what}, {idle} idle frames after the question");
+                    if shown_disabled {
+                        early += 1;
+                        // The question still stands, and can be answered now.
+                        let at = h.get_by_label("Overwrite").rect().center();
+                        frame(&mut h, &one(at));
+                        settle(&mut h);
+                        assert_ne!(std::fs::read(&file).unwrap(), old, "{what}, then a press of its own");
+                    } else {
+                        answered += 1;
+                    }
+                    std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+                }
+                assert!(early > 3 && answered > 2, "both sides of the half second: {early}, {answered}");
+            });
+        }
+    });
+}
+
+/// The buttons of the saved presets move when a file is added. A click that
+/// was made before does not go to the preset that took the place.
+#[test]
+fn a_click_does_not_load_the_preset_that_moved_into_its_place() {
+    let (mut h, file, save) = about_to_overwrite("moved");
+    // "Mime" is listed before "Mine"; the sound in the editor is saved as that.
+    h.get_by_role_and_label(Role::TextInput, "Save as").click();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run();
+    h.get_by_role_and_label(Role::TextInput, "Save as").type_text("Mime");
+    settle(&mut h);
+    let mine = h.get_by_label("Load Mine").rect().center();
+    h.state().port.take_events();
+    frame(&mut h, &[click(save), click(mine)].concat());
+    settle(&mut h);
+    assert!(h.get_by_label("Load Mime").rect().contains(mine), "the new file took the place");
+    assert!(h.state().ui.status.starts_with("Saved"), "nothing was loaded: {}", h.state().ui.status);
+    assert!(h.state().port.take_events().is_empty());
+    std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+}
+
 #[test]
 fn presets_save_load_and_never_overwrite_silently() {
     let dir = temp_dir("presets");
@@ -1510,6 +2424,7 @@ fn presets_save_load_and_never_overwrite_silently() {
     h.get_by_label("Save").click();
     h.run();
     assert!(has_text(&h, "already exists"));
+    settle(&mut h);
     h.get_by_label("Overwrite").click();
     h.run();
     assert_eq!(Preset::from_bytes(&std::fs::read(&file).unwrap()).unwrap().params.get(P::Mode), 0.0);

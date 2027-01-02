@@ -158,7 +158,32 @@ Release workflow uses; its CI run 51135165830 likewise not read). Neither has be
   7 epsilon; allowed: 16). Two reviews of pull request 24 found earlier versions too generous: Rate 0.125 to 0.1250001,
   Width 0.1 to the next number, and a value that is not a number. Gates on that branch: 238 tests in 18 targets,
   0 failed; `at08_editor` and `at10_vst3_abi` also pass as Windows (gnu) executables; the six `editor-preset-*`
-  mutations KILLED. Not checked in a real host.
+  mutations KILLED. The first version was checked in rawDAWg `9c4b8a0`'s build of 2026-12-28 on 2026-12-30: a VST3
+  project saved on "Magnetic Growl" reopened as "Custom patch" before, under its name after. The final version was not
+  checked in a real host.
+* **Preset arrows, fixed (2026-12-30):** after any edit ">" reloaded the preset the player was on, so the sound seemed
+  not to change (reported by the owner; reproduced in rawDAWg in both formats). The arrows now always go to the
+  neighbour of the last preset (`ui::neighbour`). Separately, a button press was lost when the pointer moved more than
+  6 points or the press lasted over 0.8 s (the toolkit's definition of a click); buttons now act when they are pressed
+  and released on (`ui::activated`). In rawDAWg, software OpenGL, with pointer events sent to the editor's window: 32 of
+  32 arrow presses acted, 16 per format, 24 of them moving or long. That was the first version. Two reviews of pull
+  request 29 (2027-01-01) found that it still took the toolkit's click when the release was just outside the button, lost
+  a press when the pointer moved away in the frame of the release, moved the arrows on from a preset the plugin had
+  refused, counted two clicks that arrived in one frame as one, and let a cancelled press close the open preset list.
+  Now a frame's input ends after the first press (`ui::OnePressPerFrame`), each press and release is judged where it
+  happened (`ui::button_at`), and only the editor opens and closes the list (`EditorUi::preset_list`; drawn as before).
+  A third review found that a double-click on "Save" could overwrite the file, and that Escape and a release in one
+  frame acted in no order. Now a press that waited is dropped if something else has taken its target's place,
+  "Overwrite" cannot be pressed for its first half second (`ui::QUESTION_DELAY`), Escape and Tab have their place among
+  the presses, and Escape takes back a press that is held. A fourth review found that a click made on the disabled
+  "Overwrite" could overwrite when it was handled later, and that two arrow keys in one frame moved the focus once. Now
+  a press that waited must also have been on an enabled target, "Overwrite" stays disabled while earlier presses wait,
+  and every key waits until the focus is where the key before it has sent it; repeats of an arrow key that steps a
+  slider still count in one frame. Tested with fifteen gestures in every way their events can fall into frames, with
+  every pair of thirteen buttons, and with every pair of six focus keys from four controls. Gates on that branch:
+  254 tests in 18 targets, 0 failed; `at08_editor` and `at10_vst3_abi` also pass as Windows (gnu) executables; the
+  33 mutations of the arrows, the buttons, the keys, the list and the question KILLED. Not run: the final version in a
+  real host, listening.
 * No test fails on this machine. The earlier flake in `at10_vst3_gui` was a test defect (a covered window on the shared
   desktop) and is fixed.
 * The benchmark depends on what else runs on this machine (see acceptance.md, AT-06).
